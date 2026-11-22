@@ -6,6 +6,7 @@ import { formatCalendarDate } from '../dateFormatting.js';
 import { onEnter } from '../ui.jsx';
 
 const CHANNELS = ['email', 'phone', 'meeting', 'other'];
+const EMPTY_CONTACT = { name: '', role: '', email: '', phone: '' };
 
 export default function ManufacturerDetail() {
     const { id } = useParams();
@@ -14,7 +15,12 @@ export default function ManufacturerDetail() {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [comm, setComm] = useState({ channel: 'email', summary: '' });
-    const [contact, setContact] = useState({ name: '', role: '', email: '', phone: '' });
+    const [contact, setContact] = useState(EMPTY_CONTACT);
+    const [editingContactId, setEditingContactId] = useState(null);
+    const [contactError, setContactError] = useState('');
+    const [contactMessage, setContactMessage] = useState('');
+    const contactSaving = useRef(false);
+    const contactNameInput = useRef(null);
     const [reorder, setReorder] = useState({ product_id: '', quantity_ordered: '', notes: '' });
     const [metrics, setMetrics] = useState({ lead_time_days: '', min_order_quantity: '', payment_terms: '', quality_rating: '' });
     const [busy, setBusy] = useState(false);
@@ -31,6 +37,14 @@ export default function ManufacturerDetail() {
     useEffect(function () {
         load();
     }, [load]);
+
+    // A different manufacturer's page starts with a fresh contact form.
+    useEffect(function () {
+        setContact(EMPTY_CONTACT);
+        setEditingContactId(null);
+        setContactError('');
+        setContactMessage('');
+    }, [id]);
 
     // Seed the metrics form whenever fresh manufacturer data arrives.
     useEffect(function () {
@@ -120,14 +134,65 @@ export default function ManufacturerDetail() {
         }
     }
 
-    function submitContact() {
-        post(
-            `/manufacturers/${id}/contacts`,
-            contact,
-            function () {
-                setContact({ name: '', role: '', email: '', phone: '' });
-            }
-        );
+    function editContact(entry) {
+        if (busy || !writable || contactSaving.current) return;
+        setEditingContactId(entry.id);
+        setContact({
+            name: entry.name ?? '',
+            role: entry.role ?? '',
+            email: entry.email ?? '',
+            phone: entry.phone ?? '',
+        });
+        setContactError('');
+        setContactMessage('');
+        contactNameInput.current?.focus();
+    }
+
+    function discardContactEdits() {
+        if (busy || contactSaving.current) return;
+        setEditingContactId(null);
+        setContact(EMPTY_CONTACT);
+        setContactError('');
+        setContactMessage('');
+    }
+
+    async function submitContact() {
+        // A ref also blocks repeated Enter/click events before React re-renders.
+        if (busy || !writable || contactSaving.current) return;
+        if (!contact.name.trim()) {
+            setContactError('Contact name is required.');
+            return;
+        }
+
+        const editing = editingContactId !== null;
+        const path = `/manufacturers/${id}/contacts` + (editing ? `/${editingContactId}` : '');
+        contactSaving.current = true;
+        setBusy(true);
+        setContactError('');
+        setContactMessage('');
+        try {
+            // The form exposes four fields. Omit notes so an edit preserves them.
+            const { contact: savedContact } = await api(path, {
+                method: editing ? 'PATCH' : 'POST',
+                body: JSON.stringify(contact),
+            });
+            setData((current) => ({
+                ...current,
+                contacts: (editing
+                    ? current.contacts.map((entry) => entry.id === savedContact.id ? savedContact : entry)
+                    : [...current.contacts, savedContact]
+                ).sort((a, b) => a.name.localeCompare(b.name)),
+            }));
+            setEditingContactId(null);
+            setContact(EMPTY_CONTACT);
+            setContactMessage(editing ? 'Contact updated.' : 'Contact added.');
+        } catch (e) {
+            // Keep the selected contact and draft intact so the user can retry.
+            setContactError(e.message);
+        } finally {
+            contactSaving.current = false;
+            setBusy(false);
+        }
     }
 
     function submitComm() {
@@ -272,49 +337,80 @@ export default function ManufacturerDetail() {
                                             <br />
                                             <span style={{ color: 'var(--muted)' }}>{c.phone}</span>
                                         </td>
+                                        {writable && (
+                                            <td>
+                                                <button
+                                                    className="link"
+                                                    onClick={() => editContact(c)}
+                                                    disabled={busy}
+                                                    aria-label={`Edit ${c.name}`}
+                                                >
+                                                    Edit
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             })}
                         </tbody>
                     </table>
 
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>Add contact</h3>
+                    <h3 style={{ fontSize: 13, marginTop: 16 }}>
+                        {editingContactId !== null ? 'Edit contact' : 'Add contact'}
+                    </h3>
+
+                    {contactError && <div className="banner error" role="alert">{contactError}</div>}
+                    {contactMessage && <p role="status">{contactMessage}</p>}
 
                     <div className="row">
                         <input
+                            ref={contactNameInput}
+                            aria-label="Contact name"
                             placeholder="Name"
                             value={contact.name}
                             onChange={(e) => updateContact('name', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                         <input
+                            aria-label="Contact role"
                             placeholder="Role"
                             value={contact.role}
                             onChange={(e) => updateContact('role', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     <div className="row" style={{ marginTop: 10 }}>
                         <input
+                            aria-label="Contact email"
                             placeholder="Email"
                             value={contact.email}
                             onChange={(e) => updateContact('email', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                         <input
+                            aria-label="Contact phone"
                             placeholder="Phone"
                             value={contact.phone}
                             onChange={(e) => updateContact('phone', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     {writable && (
                     <p>
                         <button className="primary" onClick={submitContact} disabled={busy}>
-                            Add contact
+                            {contactSaving.current ? 'Saving…' : editingContactId !== null ? 'Update contact' : 'Add contact'}
                         </button>
+                        {editingContactId !== null && (
+                            <button onClick={discardContactEdits} disabled={busy} style={{ marginLeft: 8 }}>
+                                Discard edits
+                            </button>
+                        )}
                     </p>
                     )}
                 </section>

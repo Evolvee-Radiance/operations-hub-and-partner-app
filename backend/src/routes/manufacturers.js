@@ -1,5 +1,5 @@
 const express = require('express');
-const { query } = require('../config/db');
+const { query, pool } = require('../config/db');
 const { authenticate, requirePermission, requireWrite } = require('../middleware/auth');
 const { asyncRoute } = require('../middleware/errorHandler');
 const { validateId } = require('../middleware/validateId');
@@ -10,6 +10,7 @@ const router = express.Router();
 
 router.use(authenticate, requirePermission('manufacturers'), requireWrite('manufacturers'));
 router.param('id', validateId);
+router.param('contact_id', validateId);
 
 router.get('/', asyncRoute(async (req, res) => {
     const sql =
@@ -198,6 +199,89 @@ router.post('/:id/contacts', asyncRoute(async (req, res) => {
 
     const result = await query(sql, [manufacturerId, name, roleValue, emailValue, phoneValue, notesValue]);
     res.status(201).json({ contact: result.rows[0] });
+}));
+
+// A contact keeps its identity; the audit stores its editable values before/after.
+const CONTACT_FIELDS = ['name', 'role', 'email', 'phone', 'notes'];
+
+router.patch('/:id/contacts/:contact_id', asyncRoute(async (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return res.status(400).json({ error: 'Contact changes must be an object.' });
+    }
+
+    const fields = Object.keys(body);
+    if (fields.length === 0 || fields.some((field) => !CONTACT_FIELDS.includes(field))) {
+        return res.status(400).json({ error: 'Supply only editable contact fields: name, role, email, phone, notes.' });
+    }
+
+    const updates = {};
+    for (const field of fields) {
+        const value = body[field];
+        if (field === 'name') {
+            if (typeof value !== 'string' || !value.trim()) {
+                return res.status(400).json({ error: 'Contact name is required.' });
+            }
+            updates[field] = value;
+        } else {
+            if (value !== null && typeof value !== 'string') {
+                return res.status(400).json({ error: `Contact ${field} must be text or null.` });
+            }
+            updates[field] = value === '' ? null : value;
+        }
+    }
+
+    const manufacturerId = Number(req.params.id);
+    const contactId = Number(req.params.contact_id);
+    const snapshot = (contact) => Object.fromEntries(CONTACT_FIELDS.map((field) => [field, contact[field]]));
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+        // Serialise edits to this contact so the audit's "before" is the value
+        // actually replaced, even when two requests arrive together.
+        const current = await client.query(
+            'SELECT * FROM manufacturer_contacts WHERE id = $1 AND manufacturer_id = $2 FOR UPDATE',
+            [contactId, manufacturerId]
+        );
+        const contact = current.rows[0];
+        if (!contact) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Contact not found for this manufacturer.' });
+        }
+
+        const changedFields = fields.filter((field) => contact[field] !== updates[field]);
+        if (changedFields.length === 0) {
+            await client.query('COMMIT');
+            return res.json({ contact });
+        }
+
+        // Dynamically handles varied amounts of changes
+        const values = changedFields.map((field) => updates[field]);
+        const set = changedFields.map((field, index) => `${field} = $${index + 1}`);
+        values.push(contactId, manufacturerId); // contactId = values.legnth - 1; manufacturerId = values.length
+        const updated = await client.query(
+            `UPDATE manufacturer_contacts SET ${set.join(', ')} ` +
+            `WHERE id = $${values.length - 1} AND manufacturer_id = $${values.length} RETURNING *`,
+            values
+        );
+        const updatedContact = updated.rows[0];
+
+        await recordAudit(req, {
+            action: 'update',
+            entity: 'manufacturer_contact',
+            entityId: contactId,
+            details: { before: snapshot(contact), after: snapshot(updatedContact) },
+        }, { client });
+
+        await client.query('COMMIT');
+        res.json({ contact: updatedContact });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }));
 
 router.post('/:id/communications', asyncRoute(async (req, res) => {

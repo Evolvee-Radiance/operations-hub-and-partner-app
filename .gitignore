@@ -6,6 +6,7 @@ _docs/deployment/
 *.log
 .DS_Store
 venv/
+backend/.env.test.local
 
 # For WebStorm IDE
 .idea/
