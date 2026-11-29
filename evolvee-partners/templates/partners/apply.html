@@ -11,105 +11,6 @@
 {% block main %}
 <main class="apply-main">
     {% if messages %}
-    <div class="container">
-        <div class="messages">
-            {% for message in messages %}
-                <div class="message {{ message.tags }}">{{ message }}</div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-
-    <section class="apply-hero" aria-labelledby="apply-heading">
-        <div class="apply-hero-inner">
-            <figure class="apply-hero-figure">
-                <img
-                    src="/static/img/shaking-hands.jpg"
-                    alt="Partners shaking hands"
-                    class="apply-hero-image"
-                >
-            </figure>
-
-            <h1 id="apply-heading">Become A Partner</h1>
-
-            <div class="apply-hero-copy">
-                <p>Join the Evolvée Radiance Partner Program and earn commission by sharing products you love.</p>
-            </div>
-        </div>
-    </section>
-
-    <div class="apply-form-wrap">
-        <div class="container">
-            <section class="auth-card auth-card--apply" aria-label="Partner application form">
-                <h2 class="apply-form-title">Application</h2>
-                <p class="muted apply-form-lead">Tell us a little about yourself. Approval usually takes 1 to 3 business days.</p>
-
-                <form method="post" class="form apply-form" data-location-form data-location-initial-id="apply-location-initial">
-                    {% csrf_token %}
-                    {{ location_initial|json_script:"apply-location-initial" }}
-                    <div class="form-row">
-                        <label>First name</label>
-                        <input type="text" name="first_name" required>
-                    </div>
-                    <div class="form-row">
-                        <label>Last name</label>
-                        <input type="text" name="last_name" required>
-                    </div>
-                    <div class="form-row">
-                        <label>Email</label>
-                        <input type="email" name="email" required>
-                    </div>
-                    <div class="form-row">
-                        <label>Password</label>
-                        <input type="password" name="password" minlength="8" required>
-                    </div>
-                    <div class="form-row">
-                        <label>Legal or contact name</label>
-                        <input type="text" name="partner_name" required>
-                        <p class="muted">For our records. This is not used on the public discount code.</p>
-                    </div>
-                    <div class="form-row">
-                        <label>Brand / creator name <span class="required">*</span></label>
-                        <input type="text" name="social_handle" placeholder="Enter your brand or creator name" required>
-                        <p class="muted">The name you promote with. Your code and referral link will look like ER-YOURBRAND.</p>
-                    </div>
-
-                    <fieldset class="location-group">
-                        <legend>Where you're based</legend>
-                        {% include "partners/includes/location_fields.html" %}
-                    </fieldset>
-
-                    <div class="form-row">
-                        <label>Bio (optional)</label>
-                        <textarea name="bio" rows="3"></textarea>
-                    </div>
-                    <div class="form-row">
-                        <label>Why do you want to partner? (optional)</label>
-                        <textarea name="application_notes" rows="3"></textarea>
-                    </div>
-                    <p class="muted apply-form-note">After approval, add payout details from your profile. For further questions contact partners@evolveeradiance.com</p>
-                    <button type="submit" class="btn-ghost btn-apply-submit">Submit Application</button>
-                </form>
-
-                <p class="muted center apply-login-link">Already a partner? <a href="{% url 'partners:login' %}">Log in</a></p>
-            </section>
-        </div>
-    </div>
-</main>
-{% endblock %}
-{% extends "base.html" %}
-
-{% block title %}Become A Partner — Evolvée Radiance{% endblock %}
-
-{% block body_class %}page-apply{% endblock %}
-
-{% block head_extra %}
-<script src="/static/js/location-cascade.js" defer></script>
-{% endblock %}
-
-{% block main %}
-<main class="apply-main">
-    {% if messages %}
     <div class="container apply-messages">
         <div class="messages">
             {% for message in messages %}
@@ -119,7 +20,6 @@
     </div>
     {% endif %}
 
-    {# Hero — drop your product photo in as static/img/apply-hero.jpg #}
     <section class="apply-hero" aria-label="Partner program">
         <div class="apply-hero-media">
             <img
