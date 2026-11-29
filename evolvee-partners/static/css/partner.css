@@ -248,96 +248,329 @@ main { padding: 2.5rem 0 4.5rem; }
     margin-bottom: 0;
 }
 
-/* ── Become A Partner page (store-matched layout) ── */
+/*Become A Partner page (layout)*/
+body.page-apply {
+    background: #f7eef0;
+}
+
+body.page-apply .site-header {
+    background: #ffffff;
+    border-bottom: 1px solid #f0e4e7;
+}
+
+body.page-apply .site-header .brand-logo {
+    height: 40px;
+}
+
 body.page-apply .site-main {
     padding-top: 0;
+}
+
+body.page-apply .site-footer {
+    background: #fef8f9;
 }
 
 .apply-main {
     padding: 0;
 }
 
+.apply-messages {
+    padding-top: 1rem;
+}
+
 .apply-hero {
     width: 100%;
-    text-align: center;
-    padding: 2.5rem 1.25rem 3rem;
-    background:
-        radial-gradient(ellipse 90% 70% at 12% 18%, rgba(255, 255, 255, 0.55) 0%, transparent 55%),
-        linear-gradient(175deg, #f7d0d7 0%, var(--hero-pink) 42%, var(--hero-pink-mid) 100%);
+    background: #f3c9d1;
 }
 
-.apply-hero-inner {
-    width: min(760px, 94%);
-    margin: 0 auto;
-}
-
-.apply-hero-figure {
-    margin: 0 0 1.75rem;
-    border-radius: 16px;
+.apply-hero-media {
+    position: relative;
+    width: 100%;
     overflow: hidden;
-    box-shadow: 0 12px 32px rgba(90, 40, 55, 0.18);
 }
 
 .apply-hero-image {
     display: block;
     width: 100%;
-    height: clamp(240px, 48vw, 420px);
+    height: clamp(280px, 58vw, 520px);
     object-fit: cover;
-    /* Handshake sits lower in the portrait shot */
-    object-position: center 72%;
+    object-position: center center;
 }
 
-.apply-hero h1 {
+.apply-hero-tag {
+    position: absolute;
+    left: 50%;
+    bottom: 1.1rem;
+    transform: translateX(-50%);
+    background: #f7efe6;
+    color: #1a1a1a;
     font-family: var(--heading-font);
-    font-size: clamp(2.15rem, 5.5vw, 3rem);
-    font-weight: 400;
-    color: var(--header-text);
-    margin: 0 0 1rem;
-    letter-spacing: 0.01em;
-    line-height: 1.15;
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 0.45rem 0.9rem;
+    white-space: nowrap;
 }
 
 .apply-hero-copy {
     text-align: center;
+    padding: 2rem 1.25rem 2.5rem;
     max-width: 560px;
     margin: 0 auto;
+}
+
+.apply-hero-copy h1 {
+    font-family: var(--heading-font);
+    font-size: clamp(1.85rem, 5vw, 2.6rem);
+    font-weight: 500;
+    color: #1a1a1a;
+    margin: 0 0 0.85rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.2;
 }
 
 .apply-hero-copy p {
-    margin: 0 0 0.85rem;
-    color: var(--header-text);
-    font-family: var(--nav-font);
-    font-size: 1.02rem;
-    line-height: 1.7;
+    margin: 0 0 1.5rem;
+    color: #2a2a2a;
+    font-family: var(--heading-font);
+    font-size: 1.05rem;
+    line-height: 1.55;
 }
 
-.apply-hero-copy p:last-child {
-    margin-bottom: 0;
+.btn-apply-cta {
+    display: inline-block;
+    background: #111111;
+    color: #ffffff;
+    text-decoration: none;
+    font-family: var(--nav-font);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.95rem 1.5rem;
+    border-radius: 8px;
+}
+
+.btn-apply-cta:hover {
+    background: #2a2a2a;
+    color: #ffffff;
+}
+
+.apply-perks {
+    background: #f7f3ef;
+    padding: 2.75rem 0 3rem;
+    text-align: center;
+}
+
+.apply-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    margin: 0 0 1.75rem;
+    font-family: var(--heading-font);
+    font-size: 1.05rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #1a1a1a;
+}
+
+.apply-section-rule {
+    display: block;
+    width: 48px;
+    height: 1px;
+    background: #c9b8a0;
+}
+
+.apply-perks-grid {
+    list-style: none;
+    margin: 0 auto;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.75rem 1.25rem;
+    max-width: 420px;
+}
+
+.apply-perks-grid li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--heading-font);
+    font-size: 1rem;
+    color: #1a1a1a;
+    line-height: 1.3;
+}
+
+.apply-perk-icon {
+    width: 36px;
+    height: 36px;
+    color: var(--brand-gold);
+}
+
+.apply-perk-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.apply-perks-foot {
+    margin: 1.75rem 0 0;
+    font-family: var(--heading-font);
+    font-size: 0.98rem;
+    color: #4a4a4a;
 }
 
 .apply-form-wrap {
-    background: var(--page-bg);
-    padding: 2.5rem 0 4.5rem;
+    background: #f7eef0;
+    padding: 1.5rem 0 4.5rem;
 }
 
 .auth-card--apply {
-    max-width: 560px;
+    max-width: 520px;
     margin: 0 auto;
-    padding: 1.75rem 1.5rem 2rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-soft);
-    border-radius: 16px;
+    padding: 1.85rem 1.4rem 2rem;
+    background: #ffffff;
+    border: 1px solid #f0cfd6;
+    box-shadow: none;
+    border-radius: 14px;
 }
 
 .apply-form-title {
-    margin: 0 0 0.35rem;
+    margin: 0 0 0.5rem;
     text-align: center;
+    font-family: var(--heading-font);
+    font-size: clamp(1.7rem, 4vw, 2.1rem);
+    font-weight: 400;
+    color: #1a1a1a;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.apply-form-title::after {
+    content: "";
+    display: block;
+    width: 42px;
+    height: 1px;
+    background: #c9b8a0;
+    margin: 0.65rem auto 0;
 }
 
 .apply-form-lead {
     text-align: center;
     margin: 0 0 1.5rem;
+    font-size: 0.95rem;
+}
+
+.apply-form .form-row label {
+    font-size: 0.85rem;
+}
+
+.apply-form input,
+.apply-form select,
+.apply-form textarea {
+    border-radius: 8px;
+    border-color: #e7d6da;
+}
+
+.password-field {
+    position: relative;
+}
+
+.password-field input {
+    width: 100%;
+    padding-right: 2.75rem;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 0.55rem;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #8a8a8a;
+    cursor: pointer;
+    padding: 0.25rem;
+    display: inline-flex;
+}
+
+.apply-more {
+    margin: 0.5rem 0 1.25rem;
+    border: 1px solid #f0cfd6;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff8f9;
+}
+
+.apply-more > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 0.85rem 1rem;
+    font-family: var(--heading-font);
+    font-size: 1rem;
+    color: #1a1a1a;
+    background: #f8e6ea;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.apply-more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.apply-more > summary::after {
+    content: "▾";
+    font-size: 0.85rem;
+    color: #6b6b6b;
+}
+
+.apply-more[open] > summary::after {
+    content: "▴";
+}
+
+.apply-more-body {
+    padding: 1rem 1rem 0.35rem;
+    background: #ffffff;
+}
+
+.btn-apply-submit {
+    width: 100%;
+    border: none;
+    background: #111111;
+    color: #ffffff;
+    font-family: var(--nav-font);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.95rem 1.25rem;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.btn-apply-submit:hover {
+    background: #2a2a2a;
+}
+
+.apply-form-note {
+    margin: 0 0 1rem;
+    font-size: 0.85rem;
+}
+
+.apply-login-link {
+    margin: 1.15rem 0 0;
+    font-size: 0.92rem;
+    color: var(--muted);
+}
+
+.apply-login-link a {
+    color: var(--brand-gold);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .apply-banner {
@@ -739,13 +972,12 @@ body.page-apply .site-main {
 }
 
 @media (max-width: 720px) {
-    .apply-hero {
-        padding: 1.75rem 1rem 2.25rem;
+    .apply-hero-image {
+        height: 300px;
     }
 
-    .apply-hero-image {
-        height: 260px;
-        object-position: center 70%;
+    .apply-hero-copy {
+        padding: 1.6rem 1rem 2rem;
     }
 
     .apply-banner {
@@ -757,7 +989,11 @@ body.page-apply .site-main {
     }
 
     .apply-form-wrap {
-        padding: 2rem 0 3rem;
+        padding: 1.25rem 0 3rem;
+    }
+
+    .apply-perks {
+        padding: 2.25rem 0 2.5rem;
     }
 
     .nav-toggle { display: inline-block; }
