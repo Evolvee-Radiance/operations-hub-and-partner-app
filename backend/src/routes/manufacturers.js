@@ -11,6 +11,7 @@ const router = express.Router();
 router.use(authenticate, requirePermission('manufacturers'), requireWrite('manufacturers'));
 router.param('id', validateId);
 router.param('contact_id', validateId);
+router.param('communication_id', validateId);
 
 router.get('/', asyncRoute(async (req, res) => {
     const sql =
@@ -305,6 +306,92 @@ router.post('/:id/communications', asyncRoute(async (req, res) => {
 
     const result = await query(sql, [manufacturerId, contactIdValue, channelValue, summary, req.user.id]);
     res.status(201).json({ communication: result.rows[0] });
+}));
+
+const COMMUNICATION_FIELDS = ['channel', 'summary'];
+const ALLOWED_CHANNELS = ['email', 'phone', 'meeting', 'other'];
+
+router.patch('/:id/communications/:communication_id', asyncRoute(async (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return res.status(400).json({error: 'Communication changes must be an object.'});
+    }
+
+    const fields = Object.keys(body);
+    if (fields.length === 0 || fields.some((field) => !COMMUNICATION_FIELDS.includes(field))) {
+        return res.status(400).json({ error: 'Supply only editable communication fields: channel, summary.' });
+    }
+
+    const updates = {};
+    for (const field of fields) {
+        const value = body[field];
+        switch (field) {
+            case 'summary': {
+                if (typeof value !== 'string' || !value.trim()) {
+                    return res.status(400).json({ error: `Communication ${field} is required.` });
+                }
+                updates[field] = value;
+                break;
+            }
+            case 'channel': {
+                if (!ALLOWED_CHANNELS.includes(value)) {
+                    return res.status(400).json({ error: `Communication ${field} is required.`})
+                }
+                updates[field] = value;
+                break;
+            }
+        }
+    }
+
+    const manufacturerId = Number(req.params.id);
+    const communicationId = Number(req.params.communication_id);
+    const snapshot = (communication) => Object.fromEntries(COMMUNICATION_FIELDS.map((field) => [field, communication[field]]));
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const communicationsResult = await client.query(
+            'SELECT * FROM communications WHERE manufacturer_id = $1 AND id = $2 FOR UPDATE',
+            [manufacturerId, communicationId]
+        );
+        const communication = communicationsResult.rows[0];
+        if (!communication) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({error: 'Communication log could not be found.'});
+        }
+
+        const changedFields = fields.filter(field => communication[field] !== updates[field]);
+        if (changedFields.length === 0) {
+            await client.query('COMMIT');
+            return res.json({ communication });
+        }
+
+        const values = changedFields.map((field) => updates[field]);
+        const set = changedFields.map((field, index) => `${field} = $${index + 1}`);
+        values.push(communicationId, manufacturerId); // communicationId = values.legnth - 1; manufacturerId = values.length
+        const updated = await client.query(
+            `UPDATE communications SET ${set.join(', ')} ` +
+            `WHERE id = $${values.length - 1} AND manufacturer_id = $${values.length} RETURNING *`,
+            values
+        );
+        const updatedCommunication = updated.rows[0];
+
+        await recordAudit(req, {
+            action: 'update',
+            entity: 'manufacturer_communication',
+            entityId: communicationId,
+            details: { before: snapshot(communication), after: snapshot(updatedCommunication) },
+            }, { client });
+
+        await client.query('COMMIT');
+        res.json({ communication: updatedCommunication });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }));
 
 router.post('/:id/reorders', asyncRoute(async (req, res) => {

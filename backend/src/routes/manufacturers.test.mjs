@@ -42,6 +42,22 @@ async function loginAs(email) {
     };
 }
 
+function sessionHeaders(session) {
+    return { Cookie: session.cookieHeader, 'X-CSRF-Token': session.csrfToken, 'Content-Type': 'application/json' };
+}
+
+async function createManufacturerFixture(headers, name = 'TEST - Issue #33 Manufacturer') {
+    const manufacturerResponse = await fetch(`${baseUrl}/api/manufacturers`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: name }),
+    });
+    assert.equal(manufacturerResponse.status, 201);
+    const { manufacturer } = await manufacturerResponse.json();
+
+    return { manufacturer };
+}
+
 test('manufacturer API rejects requests without a session', async () => {
     const response = await fetch(`${baseUrl}/api/manufacturers`);
 
@@ -249,12 +265,7 @@ test('marketing cannot modify contacts', async () => {
 
 // Fixtures live in the per-run schema owned by testApi, never the normal Hub tables.
 async function createContactFixture(headers, name = 'Issue #33 test contact') {
-    const manufacturerResponse = await fetch(`${baseUrl}/api/manufacturers`, {
-        method: 'POST', headers,
-        body: JSON.stringify({ name: 'TEST — Issue #33 contact contract' }),
-    });
-    assert.equal(manufacturerResponse.status, 201);
-    const { manufacturer } = await manufacturerResponse.json();
+    const { manufacturer } = await createManufacturerFixture(headers, 'TEST — Issue #33 contact contract')
     const contactResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}/contacts`, {
         method: 'POST', headers,
         body: JSON.stringify({ name, role: 'Buyer', email: 'before@example.com', phone: '+1 202-555-0100', notes: 'Retain this note' }),
@@ -262,10 +273,6 @@ async function createContactFixture(headers, name = 'Issue #33 test contact') {
     assert.equal(contactResponse.status, 201);
     const { contact } = await contactResponse.json();
     return { manufacturer, contact, path: `${baseUrl}/api/manufacturers/${manufacturer.id}/contacts/${contact.id}` };
-}
-
-function sessionHeaders(session) {
-    return { Cookie: session.cookieHeader, 'X-CSRF-Token': session.csrfToken, 'Content-Type': 'application/json' };
 }
 
 async function readContact(fixture, headers) {
@@ -446,4 +453,226 @@ test('audit-write failure rolls the contact edit back and a later retry succeeds
     assert.equal(retry.status, 200);
     assert.equal((await readContact(fixture, headers)).email, 'retry@example.com');
     assert.equal((await contactAudits(fixture, headers)).length, 1);
+});
+
+async function createCommunicationFixture(headers, channel = 'email', summary = 'This is a test') {
+    const { manufacturer } = await createManufacturerFixture(headers, 'TEST - Issue #33 communications log')
+    const communicationResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}/communications`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ channel: channel, summary: summary }),
+    });
+    assert.equal(communicationResponse.status, 201);
+    const { communication } = await communicationResponse.json();
+    return { manufacturer, communication };
+}
+
+async function attemptCommunicationEdit(headers, manufacturer, communication, changes) {
+    return await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}/communications/${communication.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify(changes),
+    });
+}
+
+test('admin can update a communication-log', async () => {
+    const session = await loginAs(process.env.TEST_ADMIN_EMAIL);
+    const headers = sessionHeaders(session);
+    const { manufacturer, communication } = await createCommunicationFixture(headers, 'email', 'This is a test');
+
+    const updateResponse = await attemptCommunicationEdit(headers, manufacturer, communication, {channel: 'other', summary: 'This is an edit test'});
+    assert.equal(updateResponse.status, 200);
+    const { communication: updatedCommunication } = await updateResponse.json();
+
+    assert.equal(updatedCommunication.id, communication.id);
+    assert.equal(updatedCommunication.manufacturer_id, communication.manufacturer_id);
+    assert.equal(updatedCommunication.contact_id, communication.contact_id);
+    assert.equal(updatedCommunication.logged_by, communication.logged_by);
+    assert.equal(updatedCommunication.logged_at, communication.logged_at);
+    assert.equal(updatedCommunication.channel, 'other');
+    assert.equal(updatedCommunication.summary, 'This is an edit test');
+
+    const persistenceResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(persistenceResponse.status, 200);
+    const { communications } = await persistenceResponse.json();
+
+    const persistedCommunication = (communications.find(c => (c.id === updatedCommunication.id)));
+    assert.ok(persistedCommunication, 'The communication log should remain retrievable');
+    assert.equal(persistedCommunication.channel, 'other');
+    assert.equal(persistedCommunication.summary, 'This is an edit test');
+    assert.equal(persistedCommunication.manufacturer_id, updatedCommunication.manufacturer_id);
+    assert.equal(persistedCommunication.contact_id, updatedCommunication.contact_id);
+    assert.equal(persistedCommunication.logged_by, updatedCommunication.logged_by);
+    assert.equal(persistedCommunication.logged_at, updatedCommunication.logged_at);
+
+    const auditResponse = await fetch(`${baseUrl}/api/audit`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(auditResponse.status, 200);
+    const { entries } = await auditResponse.json();
+
+    const updates = entries.filter((entry) =>
+        entry.entity === 'manufacturer_communication' &&
+        entry.entity_id === persistedCommunication.id &&
+        entry.action === 'update'
+    );
+    assert.equal(updates.length, 1);
+
+    const [audit] = updates;
+    assert.deepEqual(audit.details.before, {
+        channel: communication.channel,
+        summary: communication.summary,
+    });
+    assert.deepEqual(audit.details.after, {
+        channel: updatedCommunication.channel,
+        summary: updatedCommunication.summary,
+    });
+    assert.equal(audit.user_id, session.user.id);
+    assert.ok(audit.created_at, 'The update audit should have a timestamp');
+});
+
+test('marketing cannot modify a communication log.', async () => {
+    const adminSession = await loginAs(process.env.TEST_ADMIN_EMAIL);
+    const adminHeader = sessionHeaders(adminSession);
+
+    const channel = 'email';
+    const summary = 'This is a test'
+    const { manufacturer, communication } = await createCommunicationFixture(adminHeader, channel, summary);
+    assert.equal(communication.channel, channel);
+    assert.equal(communication.summary, summary);
+
+    const marketingSession = await loginAs(process.env.TEST_MARKETING_EMAIL);
+    const marketingHeaders = sessionHeaders(marketingSession);
+
+    const marketingCommunicationResponse = await attemptCommunicationEdit(marketingHeaders, manufacturer, communication, {channel: 'other', summary: 'This is an edit test'});
+    assert.equal(marketingCommunicationResponse.status, 403);
+
+    const manufacturerListResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}`, {
+        method: 'GET',
+        headers: adminHeader,
+    });
+    assert.equal(manufacturerListResponse.status, 200);
+    const { communications } = await manufacturerListResponse.json();
+
+    const persistedCommunication = (communications.find(c => (c.id === communication.id)));
+    assert.ok(persistedCommunication, 'The communication log should remain retrievable');
+    assert.equal(persistedCommunication.channel, channel);
+    assert.equal(persistedCommunication.summary, summary);
+    assert.equal(persistedCommunication.manufacturer_id, communication.manufacturer_id);
+    assert.equal(persistedCommunication.contact_id, communication.contact_id);
+    assert.equal(persistedCommunication.logged_by, communication.logged_by);
+    assert.equal(persistedCommunication.logged_at, communication.logged_at);
+
+    const auditResponse = await fetch(`${baseUrl}/api/audit`, {
+        method: 'GET',
+        headers: adminHeader,
+    });
+    assert.equal(auditResponse.status, 200);
+    const { entries } = await auditResponse.json();
+
+    const updates = entries.filter((entry) =>
+        entry.entity === 'manufacturer_communication' &&
+        entry.entity_id === persistedCommunication.id &&
+        entry.action === 'update'
+    );
+    assert.equal(updates.length, 0);
+});
+
+test('audit-write failure rolls the communication edit back and a later retry succeeds', async (t) => {
+    const { randomUUID } = await import('node:crypto');
+    const session = await loginAs(process.env.TEST_ADMIN_EMAIL);
+    const headers = sessionHeaders(session);
+
+    const channel = 'email';
+    const summary = 'This is a test';
+    const { manufacturer, communication } = await createCommunicationFixture(headers, channel, summary);
+    assert.equal(communication.channel, channel);
+    assert.equal(communication.summary, summary);
+
+    const triggerName = `issue33_audit_failure_${randomUUID().replaceAll('-', '')}`;
+    t.after(async () => {
+        await testApi.query(`DROP TRIGGER IF EXISTS "${triggerName}" ON audit_log`);
+        await testApi.query(`DROP FUNCTION IF EXISTS "${triggerName}"()`);
+    });
+
+    await testApi.query(`
+        CREATE FUNCTION "${triggerName}"() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.entity = 'manufacturer_communication' AND NEW.entity_id = ${communication.id} THEN
+                RAISE EXCEPTION 'Issue33 controlled audit failure';
+            END IF;
+            RETURN NEW;
+        END; $$;
+        CREATE TRIGGER "${triggerName}" BEFORE INSERT ON audit_log
+        FOR EACH ROW EXECUTE FUNCTION "${triggerName}"();
+    `);
+
+    const changes = { summary: 'This is an edit test' };
+    const communicationResponse = await attemptCommunicationEdit(headers, manufacturer, communication, changes);
+    assert.equal(communicationResponse.status, 500);
+
+    const persistenceResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(persistenceResponse.status, 200);
+
+    const { communications } = await persistenceResponse.json();
+    const persistedCommunication = communications.find(c => c.id === communication.id);
+    assert.ok(persistedCommunication, 'The communication log should remain retrievable');
+    assert.equal(persistedCommunication.channel, channel);
+    assert.equal(persistedCommunication.summary, summary);
+
+    const auditResponse = await fetch(`${baseUrl}/api/audit`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(auditResponse.status, 200);
+
+    const { entries } = await auditResponse.json();
+    const updates = entries.filter(entry => (
+        entry.entity === 'manufacturer_communication' &&
+        entry.entity_id === communication.id &&
+        entry.action === 'update'
+    ));
+    assert.equal(updates.length, 0);
+
+    await testApi.query(`DROP TRIGGER "${triggerName}" ON audit_log`);
+
+    const communicationEditRetry = await attemptCommunicationEdit(headers, manufacturer, communication, changes);
+    assert.equal(communicationEditRetry.status, 200);
+
+    const { communication: editRetry } = await communicationEditRetry.json();
+    assert.equal(editRetry.channel, communication.channel);
+    assert.equal(editRetry.summary, 'This is an edit test');
+
+    const auditRetryResponse = await fetch(`${baseUrl}/api/audit`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(auditRetryResponse.status, 200);
+
+    const { entries: entriesRetry } = await auditRetryResponse.json();
+    const auditRetry = entriesRetry.filter(entry => (
+        entry.entity === 'manufacturer_communication' &&
+        entry.entity_id === editRetry.id &&
+        entry.action === 'update'
+    ));
+    assert.equal(auditRetry.length, 1);
+
+    const manufacturerResponse = await fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}`, {
+        method: 'GET',
+        headers,
+    });
+    assert.equal(manufacturerResponse.status, 200);
+
+    const { communications: updatedCommunications } = await manufacturerResponse.json();
+    const updatedPersistedComm = updatedCommunications.find(c => c.id === communication.id);
+    assert.ok(updatedPersistedComm, 'The communication log should remain retrievable');
+    assert.equal(updatedPersistedComm.channel, channel);
+    assert.equal(updatedPersistedComm.summary, changes.summary);
 });

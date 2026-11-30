@@ -14,7 +14,10 @@ export default function ManufacturerDetail() {
     const prefilled = useRef(false);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [comm, setComm] = useState({ channel: 'email', summary: '' });
+    const [comm, setComm] = useState({ id: null, fields: { channel: 'email', summary: '' } });
+    const [communicationError, setCommunicationError] = useState('');
+    const [communicationMessage, setCommunicationMessage] = useState('');
+    const communicationSummaryInput = useRef(null);
     const [contact, setContact] = useState(EMPTY_CONTACT);
     const [editingContactId, setEditingContactId] = useState(null);
     const [contactError, setContactError] = useState('');
@@ -104,7 +107,13 @@ export default function ManufacturerDetail() {
 
     function updateComm(field, value) {
         setComm(function (prev) {
-            return { ...prev, [field]: value };
+            return {
+                ...prev,
+                fields: {
+                    ...prev.fields,
+                    [field]: value,
+                },
+            };
         });
     }
 
@@ -148,12 +157,33 @@ export default function ManufacturerDetail() {
         contactNameInput.current?.focus();
     }
 
+    function editComm(entry) {
+        if (busy || !writable) return;
+        setComm({
+            id: entry.id,
+            fields: {
+                channel: entry.channel,
+                summary: entry.summary,
+            },
+        });
+        setCommunicationError('');
+        setCommunicationMessage('');
+        communicationSummaryInput.current?.focus();
+    }
+
     function discardContactEdits() {
         if (busy || contactSaving.current) return;
         setEditingContactId(null);
         setContact(EMPTY_CONTACT);
         setContactError('');
         setContactMessage('');
+    }
+
+    function discardCommunicationEdits() {
+        if (busy) return;
+        setComm({ id: null, fields: { channel: 'email', summary: '' } });
+        setCommunicationError('');
+        setCommunicationMessage('');
     }
 
     async function submitContact() {
@@ -195,14 +225,33 @@ export default function ManufacturerDetail() {
         }
     }
 
-    function submitComm() {
-        post(
-            `/manufacturers/${id}/communications`,
-            comm,
-            function () {
-                setComm({ channel: 'email', summary: '' });
-            }
-        );
+    async function submitComm() {
+        if (busy || !writable) return;
+
+        setCommunicationMessage('');
+        setCommunicationError('');
+
+        if (comm.fields.channel === '' || comm.fields.summary.trim() === '') {
+            setCommunicationError('Communication channel and summary must be set')
+            return;
+        }
+
+        const editing = comm.id !== null;
+        const path = `/manufacturers/${id}/communications` + (editing ? `/${comm.id}` : '');
+        setBusy(true);
+        try {
+            await api(path, {
+                method: editing ? 'PATCH' : 'POST',
+                body: JSON.stringify(comm.fields),
+            });
+            load();
+            setComm({ id: null, fields: { channel: 'email', summary: '' } });
+            setCommunicationMessage(editing ? 'Communication updated.' : 'Communication logged.');
+        } catch (e) {
+            setCommunicationError(e.message);
+        } finally {
+            setBusy(false);
+        }
     }
 
     function submitReorder() {
@@ -442,37 +491,60 @@ export default function ManufacturerDetail() {
                                                 </span>
                                             )}
                                         </td>
+                                        {writable && (
+                                            <td>
+                                                <button
+                                                    className="link"
+                                                    onClick={() => editComm(c)}
+                                                    disabled={busy}
+                                                    aria-label={`Edit communication: ${c.summary}`}
+                                                >
+                                                    Edit
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             })}
                         </tbody>
                     </table>
 
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>Log a communication</h3>
+                    {communicationError && <div className="banner error" role="alert">{communicationError}</div>}
+                    {communicationMessage && <p role="status">{communicationMessage}</p>}
+
+                    <h3 style={{ fontSize: 13, marginTop: 16 }}>{(comm.id !== null) ? 'Edit communication' : 'Log a communication'}</h3>
 
                     <div className="row">
                         <select
-                            value={comm.channel}
+                            value={comm.fields.channel}
                             onChange={(e) => updateComm('channel', e.target.value)}
                             style={{ maxWidth: 130 }}
+                            disabled={busy || !writable}
                         >
                             {CHANNELS.map(function (c) {
                                 return <option key={c}>{c}</option>;
                             })}
                         </select>
                         <textarea
+                            ref={communicationSummaryInput}
                             rows={2}
                             placeholder="What was discussed or agreed"
-                            value={comm.summary}
+                            value={comm.fields.summary}
                             onChange={(e) => updateComm('summary', e.target.value)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     {writable && (
                     <p>
                         <button className="primary" onClick={submitComm} disabled={busy}>
-                            Save log entry
+                            {(comm.id !== null) ? 'Update log entry' : 'Save log entry'}
                         </button>
+                        {comm.id !== null && (
+                            <button onClick={discardCommunicationEdits} disabled={busy} style={{ marginLeft: 8 }}>
+                                Discard edits
+                            </button>
+                        )}
                     </p>
                     )}
                 </section>
