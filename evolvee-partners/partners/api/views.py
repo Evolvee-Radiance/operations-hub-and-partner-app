@@ -12,6 +12,7 @@ from partners.serializers import (
     PartnerSerializer,
 )
 from partners.utils.activity import log_activity
+from partners.utils.notifications import notify_new_application
 from partners.utils.commission import get_partner_stats
 
 
@@ -63,6 +64,7 @@ class PartnerApplicationView(APIView):
             description=f"API application from {partner.partner_name}.",
             metadata={"partner_code": partner.partner_code},
         )
+        notify_new_application(partner)
 
         return Response(
             {

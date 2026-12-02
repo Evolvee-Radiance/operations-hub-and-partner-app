@@ -1,0 +1,3 @@
+{{ body }}
+
+— {{ brand_name }} Partner Program

@@ -123,12 +123,14 @@ EMAIL_BACKEND = config(
     "EMAIL_BACKEND",
     default="django.core.mail.backends.console.EmailBackend",
 )
-EMAIL_HOST = config("EMAIL_HOST", default="localhost")
+EMAIL_HOST = config("EMAIL_HOST", default="smtp.gmail.com")
 EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="partners@evolveeradiance.com")
+# Extra inboxes, besides every active staff and superuser email.
+ADMIN_NOTIFICATION_EMAILS = config("ADMIN_NOTIFICATION_EMAILS", default="", cast=Csv())
 
 # PLACEHOLDER — replace PARTNER_REFERRAL_BASE_URL in .env with the actual
 # Evolvée Radiance Shopify store link when integration access is given.
@@ -148,7 +150,7 @@ PARTNER_PORTAL_PUBLIC_URL = config("PARTNER_PORTAL_PUBLIC_URL", default="").stri
 MAIN_WEBSITE_URL = config("MAIN_WEBSITE_URL", default="PLACEHOLDER_MAIN_WEBSITE_URL")
 PAYMENT_SCHEDULE = config("PAYMENT_SCHEDULE", default="monthly")  # monthly | bi-weekly
 PAYOUT_DAY = config("PAYOUT_DAY", default=15, cast=int)
-PAYOUT_RETURN_WINDOW_DAYS = config("PAYOUT_RETURN_WINDOW_DAYS", default=30, cast=int)
+PAYOUT_RETURN_WINDOW_DAYS = config("PAYOUT_RETURN_WINDOW_DAYS", default=14, cast=int)
 
 # Shared secret for the Operations Hub read-only summary. Empty disables /api/ops-hub/summary/.
 # Hub auth header is X-Ops-Hub-Key. Partner portal, QR tracking, and Shopify never use this key.

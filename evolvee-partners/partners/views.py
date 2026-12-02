@@ -18,7 +18,7 @@ from partners.utils.activity import log_activity
 from partners.utils.auth import get_post_login_url, is_admin_user
 from partners.utils.commission import get_partner_chart_data, get_partner_stats
 from partners.utils.location_helpers import apply_location_to_partner, location_initial_for_partner
-from partners.utils.notifications import notify_partner_payment_updated
+from partners.utils.notifications import notify_new_application, notify_partner_payment_updated
 from partners.utils.payment_schemas import (
     build_payment_details_data,
     format_payment_details_for_admin,
@@ -28,8 +28,6 @@ from partners.utils.payment_schemas import (
 from partners.utils.qr_generator import ensure_partner_qr
 from partners.utils.geoip import lookup_ip
 from partners.utils.redirects import get_main_website_url
-
-from partners.utils.payouts import next_payout_on_or_after, payout_day
 
 
 def get_client_ip(request):
@@ -198,6 +196,7 @@ def apply(request):
                     },
                     **get_request_meta(request),
                 )
+                notify_new_application(partner)
                 login(request, user)
                 messages.success(
                     request,
@@ -224,9 +223,6 @@ def apply(request):
 
 @login_required
 def dashboard(request):
-    today = timezone.localdate()
-    next_payout_date = next_payout_on_or_after(today)
-    payout_day_label = payout_day()
     if is_admin_user(request.user) and not getattr(request.user, "partner_profile", None):
         return redirect("analytics:command_center")
 
@@ -269,8 +265,6 @@ def dashboard(request):
         "tracking_url": partner.tracking_url,
         "active_promo_codes": partner.get_active_promo_codes() if partner.is_active else [],
         "status_notifications": status_notifications,
-        "next_payout_date": next_payout_date,
-        "payout_day_label": payout_day_label,
     }
     return render(request, "partners/dashboard.html", context)
 
