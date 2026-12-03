@@ -128,9 +128,14 @@ EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
-DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="partners@evolveeradiance.com")
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="hello@evolveeradiance.com")
 # Extra inboxes, besides every active staff and superuser email.
-ADMIN_NOTIFICATION_EMAILS = config("ADMIN_NOTIFICATION_EMAILS", default="", cast=Csv())
+# hello@ is the real mailbox. partners@ is only an alias on that same inbox.
+ADMIN_NOTIFICATION_EMAILS = config(
+    "ADMIN_NOTIFICATION_EMAILS",
+    default="hello@evolveeradiance.com",
+    cast=Csv(),
+)
 
 # PLACEHOLDER — replace PARTNER_REFERRAL_BASE_URL in .env with the actual
 # Evolvée Radiance Shopify store link when integration access is given.
