@@ -1,15 +1,18 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { api, canWrite } from '../api.js';
-import { statusPillClass, formatStatus } from '../status.js';
-import { formatCalendarDate } from '../dateFormatting.js';
-import { onEnter } from '../ui.jsx';
+import { api, canWrite } from '../../api.js';
+import { statusPillClass, formatStatus } from '../../status.js';
+import { formatCalendarDate } from '../../dateFormatting.js';
+import { onEnter } from '../../ui.jsx';
+import SupplierMetricsSection from './SupplierMetricsSection.jsx';
 
 const CHANNELS = ['email', 'phone', 'meeting', 'other'];
 const EMPTY_CONTACT = { name: '', role: '', email: '', phone: '' };
 
 export default function ManufacturerDetail() {
     const { id } = useParams();
+    const activeManufacturerId = useRef(id);
+    const latestLoad = useRef(0);
     const [params] = useSearchParams();
     const prefilled = useRef(false);
     const [data, setData] = useState(null);
@@ -25,21 +28,31 @@ export default function ManufacturerDetail() {
     const contactSaving = useRef(false);
     const contactNameInput = useRef(null);
     const [reorder, setReorder] = useState({ product_id: '', quantity_ordered: '', notes: '' });
-    const [metrics, setMetrics] = useState({ lead_time_days: '', min_order_quantity: '', payment_terms: '', quality_rating: '' });
     const [busy, setBusy] = useState(false);
     const writable = canWrite('manufacturers');
 
     const load = useCallback(function loadManufacturer() {
-        api(`/manufacturers/${id}`)
-            .then(setData)
+        if (activeManufacturerId.current !== id) return;
+
+        const requestNumber = ++latestLoad.current;
+        const isCurrent = () =>
+            activeManufacturerId.current === id &&
+            latestLoad.current === requestNumber;
+
+        return api(`/manufacturers/${id}`)
+            .then((result) => {
+                if (isCurrent()) setData(result);
+            })
             .catch(function (e) {
-                setError(e.message);
+                if (isCurrent()) setError(e.message);
             });
     }, [id]);
 
     useEffect(function () {
+        setError('');
+        activeManufacturerId.current = id;
         load();
-    }, [load]);
+    }, [id, load]);
 
     // A different manufacturer's page starts with a fresh contact form.
     useEffect(function () {
@@ -48,19 +61,6 @@ export default function ManufacturerDetail() {
         setContactError('');
         setContactMessage('');
     }, [id]);
-
-    // Seed the metrics form whenever fresh manufacturer data arrives.
-    useEffect(function () {
-        if (data && data.manufacturer) {
-            const m = data.manufacturer;
-            setMetrics({
-                lead_time_days: m.lead_time_days ?? '',
-                min_order_quantity: m.min_order_quantity ?? '',
-                payment_terms: m.payment_terms ?? '',
-                quality_rating: m.quality_rating ?? '',
-            });
-        }
-    }, [data]);
 
     // Prefill the reorder form when arriving via a "Reorder" link with a product in the query string.
     // Only runs once per page load (guarded by the prefilled ref).
@@ -91,7 +91,7 @@ export default function ManufacturerDetail() {
         try {
             await api(path, { method: 'POST', body: JSON.stringify(body) });
             reset();
-            load();
+            await load();
         } catch (e) {
             setError(e.message);
         } finally {
@@ -121,26 +121,6 @@ export default function ManufacturerDetail() {
         setReorder(function (prev) {
             return { ...prev, [field]: value };
         });
-    }
-
-    function updateMetrics(field, value) {
-        setMetrics(function (prev) {
-            return { ...prev, [field]: value };
-        });
-    }
-
-    async function saveMetrics() {
-        if (busy || !writable) return;
-        setError('');
-        setBusy(true);
-        try {
-            await api(`/manufacturers/${id}`, { method: 'PATCH', body: JSON.stringify(metrics) });
-            load();
-        } catch (e) {
-            setError(e.message);
-        } finally {
-            setBusy(false);
-        }
     }
 
     function editContact(entry) {
@@ -244,7 +224,7 @@ export default function ManufacturerDetail() {
                 method: editing ? 'PATCH' : 'POST',
                 body: JSON.stringify(comm.fields),
             });
-            load();
+            await load();
             setComm({ id: null, fields: { channel: 'email', summary: '' } });
             setCommunicationMessage(editing ? 'Communication updated.' : 'Communication logged.');
         } catch (e) {
@@ -270,15 +250,27 @@ export default function ManufacturerDetail() {
         );
     }
 
-    if (error && !data) {
+    function onManufacturerSaved(updatedManufacturer) {
+        setData(current => {
+            if (updatedManufacturer.id !== current?.manufacturer?.id) return current;
+            return {
+                ...current,
+                manufacturer: { ...current.manufacturer, ...updatedManufacturer },
+            };
+        });
+    }
+
+    const hasCurrentManufacturer = data != null && String(data.manufacturer.id) === id;
+
+    if (error && !hasCurrentManufacturer) {
         return <div className="banner error">{error}</div>;
     }
 
-    if (!data) {
+    if (!hasCurrentManufacturer) {
         return <p className="empty">Loading…</p>;
     }
 
-    const m = data.manufacturer;
+    const manufacturer = data.manufacturer;
 
     return (
         <>
@@ -286,11 +278,11 @@ export default function ManufacturerDetail() {
                 <Link to="/manufacturers">← All manufacturers</Link>
             </p>
 
-            <h1>{m.name}</h1>
+            <h1>{manufacturer.name}</h1>
 
             <p className="sub">
-                {m.country || ''}
-                {m.notes ? ` — ${m.notes}` : ''}
+                {manufacturer.country || ''}
+                {manufacturer.notes ? ` — ${manufacturer.notes}` : ''}
             </p>
 
             {error && (
@@ -298,70 +290,12 @@ export default function ManufacturerDetail() {
             )}
 
             <div className="grid">
-                <section className="tile">
-                    <h2>Supplier metrics</h2>
-
-                    <div className="row">
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Lead time (days)</label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={metrics.lead_time_days}
-                                onChange={(e) => updateMetrics('lead_time_days', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Min order qty</label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={metrics.min_order_quantity}
-                                onChange={(e) => updateMetrics('min_order_quantity', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="row">
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Payment terms</label>
-                            <input
-                                placeholder="e.g. Net 30"
-                                value={metrics.payment_terms}
-                                onChange={(e) => updateMetrics('payment_terms', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Quality (1-5)</label>
-                            <input
-                                type="number"
-                                min="1"
-                                max="5"
-                                value={metrics.quality_rating}
-                                onChange={(e) => updateMetrics('quality_rating', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                    </div>
-
-                    <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-                        Avg production time:{' '}
-                        <strong style={{ color: 'var(--ink)' }}>
-                            {m.avg_production_days != null ? `${m.avg_production_days} days` : '—'}
-                        </strong>{' '}
-                        (from received production runs)
-                    </p>
-
-                    {writable && (
-                    <p>
-                        <button className="primary" onClick={saveMetrics} disabled={busy}>Save metrics</button>
-                    </p>
-                    )}
-                </section>
-
+                <SupplierMetricsSection
+                    manufacturer={manufacturer}
+                    onManufacturerSaved={onManufacturerSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
                 <section className="tile">
                     <h2>Points of contact</h2>
 
