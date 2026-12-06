@@ -676,3 +676,55 @@ test('audit-write failure rolls the communication edit back and a later retry su
     assert.equal(updatedPersistedComm.channel, channel);
     assert.equal(updatedPersistedComm.summary, changes.summary);
 });
+
+test('no audit-write for a no-change update', async () => {
+    const session = await loginAs(process.env.TEST_ADMIN_EMAIL);
+    const headers = sessionHeaders(session);
+    const { manufacturer } = await createManufacturerFixture(headers, 'TEST - no-audit-no-change');
+
+    const manufacturerPatch = () => fetch(`${baseUrl}/api/manufacturers/${manufacturer.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+            lead_time_days: '8'
+        }),
+    });
+    const manufacturerResponse = await manufacturerPatch();
+    assert.equal(manufacturerResponse.status, 200);
+
+    const { manufacturer: updatedManufacturer } = await manufacturerResponse.json();
+    assert.equal(updatedManufacturer.id, manufacturer.id);
+    assert.equal(updatedManufacturer.lead_time_days, 8);
+
+    const getAudit = () => fetch(`${baseUrl}/api/audit`, {
+        method: 'GET',
+        headers,
+    });
+    const auditResponse = await getAudit();
+    assert.equal(auditResponse.status, 200);
+
+    const { entries } = await auditResponse.json();
+    const auditFilter = (entries) => entries.filter(entry =>
+        entry.action === 'update' &&
+        entry.entity === 'manufacturer' &&
+        entry.entity_id === updatedManufacturer.id
+    );
+    const auditEntry = auditFilter(entries);
+    assert.equal(auditEntry.length, 1);
+    assert.deepEqual(auditEntry[0].details, { lead_time_days: 8 });
+
+    const manufacturerResponse2 = await manufacturerPatch();
+    assert.equal(manufacturerResponse2.status, 200);
+
+    const { manufacturer: updatedManufacturer2 } = await manufacturerResponse2.json();
+    assert.equal(updatedManufacturer2.id, updatedManufacturer.id);
+    assert.equal(updatedManufacturer2.lead_time_days, updatedManufacturer.lead_time_days);
+    assert.equal(updatedManufacturer2.updated_at, updatedManufacturer.updated_at);
+
+    const auditResponse2 = await getAudit();
+    assert.equal(auditResponse2.status, 200);
+
+    const { entries: entries2 } = await auditResponse2.json();
+    const auditEntry2 = auditFilter(entries2);
+    assert.equal(auditEntry2.length, 1);
+});

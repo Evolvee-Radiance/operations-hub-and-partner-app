@@ -132,47 +132,106 @@ router.post('/', asyncRoute(async (req, res) => {
     res.status(201).json({ manufacturer: result.rows[0] });
 }));
 
+const MANUFACTURER_METRIC_FIELDS = ['name', 'country', 'notes', 'lead_time_days', 'min_order_quantity', 'payment_terms', 'quality_rating'];
+
 router.patch('/:id', asyncRoute(async (req, res) => {
     const body = req.body || {};
     const id = Number(req.params.id);
 
-    // Only update columns whose key is present; '' clears numeric fields.
-    // (COALESCE couldn't tell "omitted" from "cleared", so clearing never worked.)
-    const set = [];
-    const values = [];
-    const changed = {};
-    let i = 1;
-    const put = (col, val) => { set.push(`${col} = $${i++}`); values.push(val); changed[col] = val; };
-    const numOrNull = (v) => (v === '' || v == null ? null : v);
-
-    // Build the SET clause dynamically from whichever fields were sent.
-    if ('name' in body) put('name', body.name);
-    if ('country' in body) put('country', body.country || null);
-    if ('notes' in body) put('notes', body.notes || null);
-    if ('lead_time_days' in body) put('lead_time_days', numOrNull(body.lead_time_days));
-    if ('min_order_quantity' in body) put('min_order_quantity', numOrNull(body.min_order_quantity));
-    if ('payment_terms' in body) put('payment_terms', body.payment_terms || null);
-    if ('quality_rating' in body) put('quality_rating', numOrNull(body.quality_rating));
-
-    if (set.length === 0) {
-        return res.status(400).json({ error: 'No fields to update.' });
+    const fields = Object.keys(body);
+    if (fields.length === 0 || fields.some((field) => !MANUFACTURER_METRIC_FIELDS.includes(field))) {
+        return res.status(400).json({ error: 'Supply only editable metric fields: name, country, notes, lead time, minimum order quantity, payment terms, quality rating.' });
     }
 
-    set.push('updated_at = NOW()');
-    values.push(id);
-    const sql = `UPDATE manufacturers SET ${set.join(', ')} WHERE id = $${i} RETURNING *`;
+    const updates = {};
+    for (const field of fields) {
+        const value = body[field];
+        switch (field) {
+            case 'name': {
+                if (typeof value !== 'string' || !value.trim()) {
+                    return res.status(400).json({ error: `Manufacturer ${field} is required.` });
+                }
+                updates[field] = value;
+                break;
+            }
+            case 'lead_time_days':
+            case 'min_order_quantity':
+            case 'quality_rating': {
+                if (value === '' || value == null) {
+                    updates[field] = null;
+                    break;
+                }
 
-    const result = await query(sql, values);
+                const isIntegerString = typeof value === 'string' && /^[+-]?\d+$/.test(value.trim());
+                const normalized = isIntegerString ? Number(value) : value;
 
-    if (!result.rows[0]) {
-        return res.status(404).json({ error: 'Manufacturer not found.' });
+                if (!Number.isSafeInteger(normalized)) {
+                    return res.status(400).json({ error: `${field} should be an integer.` });
+                }
+
+                updates[field] = normalized;
+                break;
+            }
+            default: {
+                updates[field] = value || null;
+                break;
+            }
+        }
     }
 
-    await recordAudit(req, {
-        action: 'update', entity: 'manufacturer', entityId: id, details: changed,
-    });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
 
-    res.json({ manufacturer: result.rows[0] });
+        const current = await client.query(
+            'SELECT * FROM manufacturers ' +
+            `WHERE id = $1 FOR UPDATE`,
+            [id]
+        );
+        const manufacturerMetrics = current.rows[0];
+        if (!manufacturerMetrics) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Manufacturer not found' });
+        }
+
+        const changedFields = fields.filter(field => manufacturerMetrics[field] !== updates[field]);
+        if (changedFields.length === 0) {
+            await client.query('COMMIT');
+            return res.status(200).json({ manufacturer: manufacturerMetrics });
+        }
+
+        const set = changedFields.map((field, index) => `${field} = $${index + 1}`);
+        const parameters = changedFields.map((field) => updates[field]);
+        parameters.push(id); // id = parameters.length
+
+        const updateResults = await client.query(
+            `UPDATE manufacturers SET ${set.join(', ')} ` +
+            `WHERE id = $${parameters.length} RETURNING *`,
+            parameters
+        );
+        const updatedMetrics = updateResults.rows[0];
+        if (!updatedMetrics) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({error: 'Manufacturer not found.'});
+        }
+
+        await recordAudit(req, {
+            action: 'update',
+            entity: 'manufacturer',
+            entityId: id,
+            details: Object.fromEntries(
+                changedFields.map((field) => [field, updatedMetrics[field]])
+            ),
+        }, { client });
+
+        await client.query('COMMIT');
+        res.status(200).json({ manufacturer: updatedMetrics });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }));
 
 router.post('/:id/contacts', asyncRoute(async (req, res) => {
@@ -239,7 +298,7 @@ router.patch('/:id/contacts/:contact_id', asyncRoute(async (req, res) => {
 
     try {
         await client.query('BEGIN');
-        // Serialise edits to this contact so the audit's "before" is the value
+        // Serialize edits to this contact so the audit's "before" is the value
         // actually replaced, even when two requests arrive together.
         const current = await client.query(
             'SELECT * FROM manufacturer_contacts WHERE id = $1 AND manufacturer_id = $2 FOR UPDATE',
