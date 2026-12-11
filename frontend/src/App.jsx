@@ -14,7 +14,7 @@ import {
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Manufacturers from './pages/Manufacturers.jsx';
-import ManufacturerDetail from './pages/ManufacturerDetail.jsx';
+import ManufacturerDetail from './pages/ManufacturerDetail/ManufacturerDetail.jsx';
 import Products from './pages/Products.jsx';
 import ProductDetail from './pages/ProductDetail.jsx';
 import Alerts from './pages/Alerts.jsx';

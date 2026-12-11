@@ -1,9 +1,11 @@
 const { query } = require('../config/db');
 
-// Best-effort audit logging; failures here should never break the calling request.
-async function recordAudit(req, { action, entity, entityId, details }) {
+// Existing callers remain best-effort. A transaction client opts into strict logging:
+// use that same connection and propagate failures so the caller can roll back.
+async function recordAudit(req, { action, entity, entityId, details }, { client } = {}) {
+    const execute = client ? client.query.bind(client) : query;
     try {
-        await query(
+        await execute(
             'INSERT INTO audit_log (user_id, user_name, action, entity, entity_id, details) ' +
             'VALUES ($1, $2, $3, $4, $5, $6)',
             [
@@ -16,6 +18,7 @@ async function recordAudit(req, { action, entity, entityId, details }) {
             ]
         );
     } catch (err) {
+        if (client) throw err;
         console.error('[audit] failed to record:', err.message);
     }
 }

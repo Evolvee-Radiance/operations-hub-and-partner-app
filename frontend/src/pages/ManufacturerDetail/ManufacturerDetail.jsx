@@ -1,49 +1,67 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { api, canWrite } from '../api.js';
-import { statusPillClass, formatStatus } from '../status.js';
-import { formatCalendarDate } from '../dateFormatting.js';
-import { onEnter } from '../ui.jsx';
+import { api, canWrite } from '../../api.js';
+import { statusPillClass, formatStatus } from '../../status.js';
+import { formatCalendarDate } from '../../dateFormatting.js';
+import { onEnter } from '../../ui.jsx';
+import ManufacturerDetailsSection from "./ManufacturerDetailsSection.jsx";
+import SupplierMetricsSection from './SupplierMetricsSection.jsx';
 
 const CHANNELS = ['email', 'phone', 'meeting', 'other'];
+const EMPTY_CONTACT = { name: '', role: '', email: '', phone: '' };
 
 export default function ManufacturerDetail() {
     const { id } = useParams();
+    const activeManufacturerId = useRef(id);
+    const latestLoad = useRef(0);
     const [params] = useSearchParams();
     const prefilled = useRef(false);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [comm, setComm] = useState({ channel: 'email', summary: '' });
-    const [contact, setContact] = useState({ name: '', role: '', email: '', phone: '' });
+    const [comm, setComm] = useState({ id: null, fields: { channel: 'email', summary: '' } });
+    const [communicationError, setCommunicationError] = useState('');
+    const [communicationMessage, setCommunicationMessage] = useState('');
+    const communicationSummaryInput = useRef(null);
+    const [contact, setContact] = useState(EMPTY_CONTACT);
+    const [editingContactId, setEditingContactId] = useState(null);
+    const [contactError, setContactError] = useState('');
+    const [contactMessage, setContactMessage] = useState('');
+    const contactSaving = useRef(false);
+    const contactNameInput = useRef(null);
     const [reorder, setReorder] = useState({ product_id: '', quantity_ordered: '', notes: '' });
-    const [metrics, setMetrics] = useState({ lead_time_days: '', min_order_quantity: '', payment_terms: '', quality_rating: '' });
     const [busy, setBusy] = useState(false);
     const writable = canWrite('manufacturers');
 
     const load = useCallback(function loadManufacturer() {
-        api(`/manufacturers/${id}`)
-            .then(setData)
+        if (activeManufacturerId.current !== id) return;
+
+        const requestNumber = ++latestLoad.current;
+        const isCurrent = () =>
+            activeManufacturerId.current === id &&
+            latestLoad.current === requestNumber;
+
+        return api(`/manufacturers/${id}`)
+            .then((result) => {
+                if (isCurrent()) setData(result);
+            })
             .catch(function (e) {
-                setError(e.message);
+                if (isCurrent()) setError(e.message);
             });
     }, [id]);
 
     useEffect(function () {
+        setError('');
+        activeManufacturerId.current = id;
         load();
-    }, [load]);
+    }, [id, load]);
 
-    // Seed the metrics form whenever fresh manufacturer data arrives.
+    // A different manufacturer's page starts with a fresh contact form.
     useEffect(function () {
-        if (data && data.manufacturer) {
-            const m = data.manufacturer;
-            setMetrics({
-                lead_time_days: m.lead_time_days ?? '',
-                min_order_quantity: m.min_order_quantity ?? '',
-                payment_terms: m.payment_terms ?? '',
-                quality_rating: m.quality_rating ?? '',
-            });
-        }
-    }, [data]);
+        setContact(EMPTY_CONTACT);
+        setEditingContactId(null);
+        setContactError('');
+        setContactMessage('');
+    }, [id]);
 
     // Prefill the reorder form when arriving via a "Reorder" link with a product in the query string.
     // Only runs once per page load (guarded by the prefilled ref).
@@ -74,7 +92,7 @@ export default function ManufacturerDetail() {
         try {
             await api(path, { method: 'POST', body: JSON.stringify(body) });
             reset();
-            load();
+            await load();
         } catch (e) {
             setError(e.message);
         } finally {
@@ -90,7 +108,13 @@ export default function ManufacturerDetail() {
 
     function updateComm(field, value) {
         setComm(function (prev) {
-            return { ...prev, [field]: value };
+            return {
+                ...prev,
+                fields: {
+                    ...prev.fields,
+                    [field]: value,
+                },
+            };
         });
     }
 
@@ -100,44 +124,115 @@ export default function ManufacturerDetail() {
         });
     }
 
-    function updateMetrics(field, value) {
-        setMetrics(function (prev) {
-            return { ...prev, [field]: value };
+    function editContact(entry) {
+        if (busy || !writable || contactSaving.current) return;
+        setEditingContactId(entry.id);
+        setContact({
+            name: entry.name ?? '',
+            role: entry.role ?? '',
+            email: entry.email ?? '',
+            phone: entry.phone ?? '',
         });
+        setContactError('');
+        setContactMessage('');
+        contactNameInput.current?.focus();
     }
 
-    async function saveMetrics() {
+    function editComm(entry) {
         if (busy || !writable) return;
-        setError('');
+        setComm({
+            id: entry.id,
+            fields: {
+                channel: entry.channel,
+                summary: entry.summary,
+            },
+        });
+        setCommunicationError('');
+        setCommunicationMessage('');
+        communicationSummaryInput.current?.focus();
+    }
+
+    function discardContactEdits() {
+        if (busy || contactSaving.current) return;
+        setEditingContactId(null);
+        setContact(EMPTY_CONTACT);
+        setContactError('');
+        setContactMessage('');
+    }
+
+    function discardCommunicationEdits() {
+        if (busy) return;
+        setComm({ id: null, fields: { channel: 'email', summary: '' } });
+        setCommunicationError('');
+        setCommunicationMessage('');
+    }
+
+    async function submitContact() {
+        // A ref also blocks repeated Enter/click events before React re-renders.
+        if (busy || !writable || contactSaving.current) return;
+        if (!contact.name.trim()) {
+            setContactError('Contact name is required.');
+            return;
+        }
+
+        const editing = editingContactId !== null;
+        const path = `/manufacturers/${id}/contacts` + (editing ? `/${editingContactId}` : '');
+        contactSaving.current = true;
         setBusy(true);
+        setContactError('');
+        setContactMessage('');
         try {
-            await api(`/manufacturers/${id}`, { method: 'PATCH', body: JSON.stringify(metrics) });
-            load();
+            // The form exposes four fields. Omit notes so an edit preserves them.
+            const { contact: savedContact } = await api(path, {
+                method: editing ? 'PATCH' : 'POST',
+                body: JSON.stringify(contact),
+            });
+            setData((current) => ({
+                ...current,
+                contacts: (editing
+                    ? current.contacts.map((entry) => entry.id === savedContact.id ? savedContact : entry)
+                    : [...current.contacts, savedContact]
+                ).sort((a, b) => a.name.localeCompare(b.name)),
+            }));
+            setEditingContactId(null);
+            setContact(EMPTY_CONTACT);
+            setContactMessage(editing ? 'Contact updated.' : 'Contact added.');
         } catch (e) {
-            setError(e.message);
+            // Keep the selected contact and draft intact so the user can retry.
+            setContactError(e.message);
         } finally {
+            contactSaving.current = false;
             setBusy(false);
         }
     }
 
-    function submitContact() {
-        post(
-            `/manufacturers/${id}/contacts`,
-            contact,
-            function () {
-                setContact({ name: '', role: '', email: '', phone: '' });
-            }
-        );
-    }
+    async function submitComm() {
+        if (busy || !writable) return;
 
-    function submitComm() {
-        post(
-            `/manufacturers/${id}/communications`,
-            comm,
-            function () {
-                setComm({ channel: 'email', summary: '' });
-            }
-        );
+        setCommunicationMessage('');
+        setCommunicationError('');
+
+        if (comm.fields.channel === '' || comm.fields.summary.trim() === '') {
+            setCommunicationError('Communication channel and summary must be set')
+            return;
+        }
+
+        const editing = comm.id !== null;
+        const path = `/manufacturers/${id}/communications` + (editing ? `/${comm.id}` : '');
+        setBusy(true);
+        try {
+            await api(path, {
+                method: editing ? 'PATCH' : 'POST',
+                body: JSON.stringify(comm.fields),
+            });
+            await load();
+            setComm({ id: null, fields: { channel: 'email', summary: '' } });
+            setCommunicationMessage(editing ? 'Communication updated.' : 'Communication logged.');
+        } catch (e) {
+            setCommunicationError(e.message);
+        } finally {
+            setBusy(false);
+        }
     }
 
     function submitReorder() {
@@ -156,15 +251,27 @@ export default function ManufacturerDetail() {
         );
     }
 
-    if (error && !data) {
+    function onManufacturerSaved(updatedManufacturer) {
+        setData(current => {
+            if (updatedManufacturer.id !== current?.manufacturer?.id) return current;
+            return {
+                ...current,
+                manufacturer: { ...current.manufacturer, ...updatedManufacturer },
+            };
+        });
+    }
+
+    const hasCurrentManufacturer = data != null && String(data.manufacturer.id) === id;
+
+    if (error && !hasCurrentManufacturer) {
         return <div className="banner error">{error}</div>;
     }
 
-    if (!data) {
+    if (!hasCurrentManufacturer) {
         return <p className="empty">Loading…</p>;
     }
 
-    const m = data.manufacturer;
+    const manufacturer = data.manufacturer;
 
     return (
         <>
@@ -172,82 +279,23 @@ export default function ManufacturerDetail() {
                 <Link to="/manufacturers">← All manufacturers</Link>
             </p>
 
-            <h1>{m.name}</h1>
-
-            <p className="sub">
-                {m.country || ''}
-                {m.notes ? ` — ${m.notes}` : ''}
-            </p>
-
             {error && (
                 <div className="banner error">{error}</div>
             )}
 
             <div className="grid">
-                <section className="tile">
-                    <h2>Supplier metrics</h2>
-
-                    <div className="row">
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Lead time (days)</label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={metrics.lead_time_days}
-                                onChange={(e) => updateMetrics('lead_time_days', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Min order qty</label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={metrics.min_order_quantity}
-                                onChange={(e) => updateMetrics('min_order_quantity', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="row">
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Payment terms</label>
-                            <input
-                                placeholder="e.g. Net 30"
-                                value={metrics.payment_terms}
-                                onChange={(e) => updateMetrics('payment_terms', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                        <div className="field" style={{ flex: 1 }}>
-                            <label>Quality (1-5)</label>
-                            <input
-                                type="number"
-                                min="1"
-                                max="5"
-                                value={metrics.quality_rating}
-                                onChange={(e) => updateMetrics('quality_rating', e.target.value)}
-                                onKeyDown={onEnter(saveMetrics)}
-                            />
-                        </div>
-                    </div>
-
-                    <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-                        Avg production time:{' '}
-                        <strong style={{ color: 'var(--ink)' }}>
-                            {m.avg_production_days != null ? `${m.avg_production_days} days` : '—'}
-                        </strong>{' '}
-                        (from received production runs)
-                    </p>
-
-                    {writable && (
-                    <p>
-                        <button className="primary" onClick={saveMetrics} disabled={busy}>Save metrics</button>
-                    </p>
-                    )}
-                </section>
-
+                <ManufacturerDetailsSection
+                    manufacturer={manufacturer}
+                    onManufacturerSaved={onManufacturerSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
+                <SupplierMetricsSection
+                    manufacturer={manufacturer}
+                    onManufacturerSaved={onManufacturerSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
                 <section className="tile">
                     <h2>Points of contact</h2>
 
@@ -272,49 +320,80 @@ export default function ManufacturerDetail() {
                                             <br />
                                             <span style={{ color: 'var(--muted)' }}>{c.phone}</span>
                                         </td>
+                                        {writable && (
+                                            <td>
+                                                <button
+                                                    className="link"
+                                                    onClick={() => editContact(c)}
+                                                    disabled={busy}
+                                                    aria-label={`Edit ${c.name}`}
+                                                >
+                                                    Edit
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             })}
                         </tbody>
                     </table>
 
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>Add contact</h3>
+                    <h3 style={{ fontSize: 13, marginTop: 16 }}>
+                        {editingContactId !== null ? 'Edit contact' : 'Add contact'}
+                    </h3>
+
+                    {contactError && <div className="banner error" role="alert">{contactError}</div>}
+                    {contactMessage && <p role="status">{contactMessage}</p>}
 
                     <div className="row">
                         <input
+                            ref={contactNameInput}
+                            aria-label="Contact name"
                             placeholder="Name"
                             value={contact.name}
                             onChange={(e) => updateContact('name', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                         <input
+                            aria-label="Contact role"
                             placeholder="Role"
                             value={contact.role}
                             onChange={(e) => updateContact('role', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     <div className="row" style={{ marginTop: 10 }}>
                         <input
+                            aria-label="Contact email"
                             placeholder="Email"
                             value={contact.email}
                             onChange={(e) => updateContact('email', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                         <input
+                            aria-label="Contact phone"
                             placeholder="Phone"
                             value={contact.phone}
                             onChange={(e) => updateContact('phone', e.target.value)}
                             onKeyDown={onEnter(submitContact)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     {writable && (
                     <p>
                         <button className="primary" onClick={submitContact} disabled={busy}>
-                            Add contact
+                            {contactSaving.current ? 'Saving…' : editingContactId !== null ? 'Update contact' : 'Add contact'}
                         </button>
+                        {editingContactId !== null && (
+                            <button onClick={discardContactEdits} disabled={busy} style={{ marginLeft: 8 }}>
+                                Discard edits
+                            </button>
+                        )}
                     </p>
                     )}
                 </section>
@@ -346,37 +425,60 @@ export default function ManufacturerDetail() {
                                                 </span>
                                             )}
                                         </td>
+                                        {writable && (
+                                            <td>
+                                                <button
+                                                    className="link"
+                                                    onClick={() => editComm(c)}
+                                                    disabled={busy}
+                                                    aria-label={`Edit communication: ${c.summary}`}
+                                                >
+                                                    Edit
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             })}
                         </tbody>
                     </table>
 
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>Log a communication</h3>
+                    {communicationError && <div className="banner error" role="alert">{communicationError}</div>}
+                    {communicationMessage && <p role="status">{communicationMessage}</p>}
+
+                    <h3 style={{ fontSize: 13, marginTop: 16 }}>{(comm.id !== null) ? 'Edit communication' : 'Log a communication'}</h3>
 
                     <div className="row">
                         <select
-                            value={comm.channel}
+                            value={comm.fields.channel}
                             onChange={(e) => updateComm('channel', e.target.value)}
                             style={{ maxWidth: 130 }}
+                            disabled={busy || !writable}
                         >
                             {CHANNELS.map(function (c) {
                                 return <option key={c}>{c}</option>;
                             })}
                         </select>
                         <textarea
+                            ref={communicationSummaryInput}
                             rows={2}
                             placeholder="What was discussed or agreed"
-                            value={comm.summary}
+                            value={comm.fields.summary}
                             onChange={(e) => updateComm('summary', e.target.value)}
+                            disabled={busy || !writable}
                         />
                     </div>
 
                     {writable && (
                     <p>
                         <button className="primary" onClick={submitComm} disabled={busy}>
-                            Save log entry
+                            {(comm.id !== null) ? 'Update log entry' : 'Save log entry'}
                         </button>
+                        {comm.id !== null && (
+                            <button onClick={discardCommunicationEdits} disabled={busy} style={{ marginLeft: 8 }}>
+                                Discard edits
+                            </button>
+                        )}
                     </p>
                     )}
                 </section>
