@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { onEnter } from "../../ui.jsx";
+import { onEnter, useFlash } from "../../ui.jsx";
 import { api } from "../../api.js";
+import EditableSection from "./EditableSection.jsx";
 
 export default function SupplierMetricsSection({ manufacturer, onManufacturerSaved, writable, pageBusy }) {
+    const [error, setError] = useFlash();
+    const [message, setMessage] = useFlash();
     const [metricsDraft, setMetricsDraft] = useState(null);
-    const [error, setError] = useState('');
-    const [message, setMessage] = useState('');
+    const [editing, setEditing] = useState(false);
     const [busy, setBusy] = useState(false);
 
     const savedMetrics = {
@@ -24,6 +26,15 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
         }));
     }
 
+    function discardDraft() {
+        setError('');
+        setMessage('');
+        setMetricsDraft(null);
+        setEditing(false);
+        setBusy(false);
+        setMessage('Draft discarded.');
+    }
+
     async function saveMetrics() {
         if (pageBusy || busy || !writable) return;
         setError('');
@@ -35,8 +46,17 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                 {
                     method: 'PATCH',
                     body: JSON.stringify(metrics)
-                });
-            onManufacturerSaved(updatedManufacturer);
+                }
+            );
+
+            const changedMetrics = Object.fromEntries(
+                Object.keys(metrics).map((field) => [field, updatedManufacturer[field]])
+            );
+            onManufacturerSaved({
+                id: updatedManufacturer.id,
+                ...changedMetrics,
+            });
+            setEditing(false);
             setMetricsDraft(null);
             setMessage('Supplier metrics successfully saved.');
         } catch (e) {
@@ -46,13 +66,48 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
         }
     }
 
-    return (
-        <section className="tile">
-            <h2>Supplier metrics</h2>
-
+    const feedback = (
+        <>
             {error && <div className="banner error" role="alert">{error}</div>}
-            {message && <p role="status">{message}</p>}
+            {message && <p className="banner notice" role="status">{message}</p>}
+        </>
+    )
 
+    const summary = (
+        <>
+            <>
+                <dl className="metrics-summary">
+                    <div>
+                        <dt>Lead time (days)</dt>
+                        <dd>{manufacturer.lead_time_days ?? '—'}</dd>
+                    </div>
+                    <div>
+                        <dt>Min order qty</dt>
+                        <dd>{manufacturer.min_order_quantity ?? '—'}</dd>
+                    </div>
+                    <div>
+                        <dt>Payment terms</dt>
+                        <dd>{manufacturer.payment_terms ?? '–'}</dd>
+                    </div>
+                    <div>
+                        <dt>Quality (1-5)</dt>
+                        <dd>{manufacturer.quality_rating ?? '–'}</dd>
+                    </div>
+                </dl>
+            </>
+
+            <p style={{color: 'var(--muted)', fontSize: 13}}>
+                Avg production time:{' '}
+                <strong style={{color: 'var(--ink)'}}>
+                    {manufacturer.avg_production_days != null ? `${manufacturer.avg_production_days} days` : '—'}
+                </strong>{' '}
+                (from received production runs)
+            </p>
+        </>
+    );
+
+    const form = (
+        <>
             <div className="row">
                 <div className="field" style={{flex: 1}}>
                     <label>Lead time (days)</label>
@@ -110,9 +165,13 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                 </strong>{' '}
                 (from received production runs)
             </p>
+        </>
+    );
 
+    const editActions = (
+        <>
             {writable && (
-                <p>
+                <div className="editable-section-actions">
                     <button
                         className="primary"
                         onClick={saveMetrics}
@@ -120,8 +179,30 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                     >
                         Save metrics
                     </button>
-                </p>
+                    <button
+                        className="primary"
+                        onClick={discardDraft}
+                        disabled={pageBusy || busy || !writable}
+                    >
+                        Discard draft
+                    </button>
+                </div>
             )}
-        </section>
+        </>
+    );
+
+    return (
+        <>
+            <EditableSection
+                title="Supplier metrics"
+                canEdit={writable}
+                editing={editing}
+                onEdit={() => {setEditing(true); setMessage(''); setError('')}}
+                editActions={editActions}
+                summary={summary}
+                form={form}
+                feedback={feedback}
+            />
+        </>
     )
 }

@@ -4,6 +4,7 @@ import { api, canWrite } from '../../api.js';
 import { statusPillClass, formatStatus } from '../../status.js';
 import { formatCalendarDate } from '../../dateFormatting.js';
 import { onEnter } from '../../ui.jsx';
+import ManufacturerDetailsSection from "./ManufacturerDetailsSection.jsx";
 import SupplierMetricsSection from './SupplierMetricsSection.jsx';
 
 const CHANNELS = ['email', 'phone', 'meeting', 'other'];
@@ -278,18 +279,17 @@ export default function ManufacturerDetail() {
                 <Link to="/manufacturers">← All manufacturers</Link>
             </p>
 
-            <h1>{manufacturer.name}</h1>
-
-            <p className="sub">
-                {manufacturer.country || ''}
-                {manufacturer.notes ? ` — ${manufacturer.notes}` : ''}
-            </p>
-
             {error && (
                 <div className="banner error">{error}</div>
             )}
 
             <div className="grid">
+                <ManufacturerDetailsSection
+                    manufacturer={manufacturer}
+                    onManufacturerSaved={onManufacturerSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
                 <SupplierMetricsSection
                     manufacturer={manufacturer}
                     onManufacturerSaved={onManufacturerSaved}

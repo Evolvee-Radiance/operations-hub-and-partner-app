@@ -209,6 +209,54 @@ nav.main a.active {
     text-transform: uppercase;
 }
 
+.details-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.details-summary dt {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin-bottom: 2px;
+}
+
+.details-summary dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+.details-summary .details-notes {
+    white-space: pre-wrap;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.metrics-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    margin: 0;
+}
+
+.metrics-summary dt {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin-bottom: 4px;
+}
+
+.metrics-summary dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+.editable-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
 .tile.wide {
     grid-column: 1 / -1;
 }
