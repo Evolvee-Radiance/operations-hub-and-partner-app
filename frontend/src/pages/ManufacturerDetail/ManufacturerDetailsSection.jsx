@@ -27,6 +27,7 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     }
 
     function discardDraft() {
+        if (pageBusy) return;
         setError('');
         setMessage('');
         setDetailsDraft(null);
@@ -152,7 +153,7 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
             onEdit={() => {setEditing(true); setMessage(''); setError('')}}
             editActions={editActions}
             summary={summary}
-            form={form}
+            optionalForm={form}
             feedback={feedback}
         />
     );

@@ -27,6 +27,7 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
     }
 
     function discardDraft() {
+        if (pageBusy) return;
         setError('');
         setMessage('');
         setMetricsDraft(null);
@@ -200,7 +201,7 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                 onEdit={() => {setEditing(true); setMessage(''); setError('')}}
                 editActions={editActions}
                 summary={summary}
-                form={form}
+                optionalForm={form}
                 feedback={feedback}
             />
         </>
