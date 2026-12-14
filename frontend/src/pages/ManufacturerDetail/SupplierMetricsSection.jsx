@@ -27,12 +27,11 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
     }
 
     function discardDraft() {
-        if (pageBusy) return;
+        if (pageBusy || busy) return;
         setError('');
         setMessage('');
         setMetricsDraft(null);
         setEditing(false);
-        setBusy(false);
         setMessage('Draft discarded.');
     }
 

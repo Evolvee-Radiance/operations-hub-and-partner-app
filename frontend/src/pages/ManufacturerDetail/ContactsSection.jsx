@@ -181,7 +181,7 @@ export default function ContactsSection({ manufacturerId, contacts, onContactSav
             {writable && editing && (
                 <p>
                     <button className="primary" onClick={submitContact} disabled={pageBusy || busy}>
-                        {saving.current ? 'Saving…' : contactId !== null ? 'Update contact' : 'Add contact'}
+                        {busy ? 'Saving…' : contactId !== null ? 'Update contact' : 'Add contact'}
                     </button>
                     <button onClick={discardDraft} disabled={pageBusy || busy} style={{ marginLeft: 8 }}>
                         Discard edits

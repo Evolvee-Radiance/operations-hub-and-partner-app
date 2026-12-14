@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { api, canWrite } from '../../api.js';
+import { api, canWrite, getUser } from '../../api.js';
 import { statusPillClass, formatStatus } from '../../status.js';
 import { formatCalendarDate } from '../../dateFormatting.js';
 import { onEnter } from '../../ui.jsx';
 import ManufacturerDetailsSection from "./ManufacturerDetailsSection.jsx";
 import SupplierMetricsSection from './SupplierMetricsSection.jsx';
 import ContactsSection from "./ContactsSection.jsx";
-
-const CHANNELS = ['email', 'phone', 'meeting', 'other'];
+import CommunicationsSection from "./CommunicationsSection.jsx";
 
 export default function ManufacturerDetail() {
     const { id } = useParams();
@@ -18,10 +17,6 @@ export default function ManufacturerDetail() {
     const prefilled = useRef(false);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [comm, setComm] = useState({ id: null, fields: { channel: 'email', summary: '' } });
-    const [communicationError, setCommunicationError] = useState('');
-    const [communicationMessage, setCommunicationMessage] = useState('');
-    const communicationSummaryInput = useRef(null);
     const [reorder, setReorder] = useState({ product_id: '', quantity_ordered: '', notes: '' });
     const [busy, setBusy] = useState(false);
     const writable = canWrite('manufacturers');
@@ -86,73 +81,10 @@ export default function ManufacturerDetail() {
         }
     }
 
-
-    function updateComm(field, value) {
-        setComm(function (prev) {
-            return {
-                ...prev,
-                fields: {
-                    ...prev.fields,
-                    [field]: value,
-                },
-            };
-        });
-    }
-
     function updateReorder(field, value) {
         setReorder(function (prev) {
             return { ...prev, [field]: value };
         });
-    }
-
-    function editComm(entry) {
-        if (busy || !writable) return;
-        setComm({
-            id: entry.id,
-            fields: {
-                channel: entry.channel,
-                summary: entry.summary,
-            },
-        });
-        setCommunicationError('');
-        setCommunicationMessage('');
-        communicationSummaryInput.current?.focus();
-    }
-
-    function discardCommunicationEdits() {
-        if (busy) return;
-        setComm({ id: null, fields: { channel: 'email', summary: '' } });
-        setCommunicationError('');
-        setCommunicationMessage('');
-    }
-
-    async function submitComm() {
-        if (busy || !writable) return;
-
-        setCommunicationMessage('');
-        setCommunicationError('');
-
-        if (comm.fields.channel === '' || comm.fields.summary.trim() === '') {
-            setCommunicationError('Communication channel and summary must be set')
-            return;
-        }
-
-        const editing = comm.id !== null;
-        const path = `/manufacturers/${id}/communications` + (editing ? `/${comm.id}` : '');
-        setBusy(true);
-        try {
-            await api(path, {
-                method: editing ? 'PATCH' : 'POST',
-                body: JSON.stringify(comm.fields),
-            });
-            await load();
-            setComm({ id: null, fields: { channel: 'email', summary: '' } });
-            setCommunicationMessage(editing ? 'Communication updated.' : 'Communication logged.');
-        } catch (e) {
-            setCommunicationError(e.message);
-        } finally {
-            setBusy(false);
-        }
     }
 
     function submitReorder() {
@@ -190,6 +122,30 @@ export default function ManufacturerDetail() {
                         ? current.contacts.map((entry) => entry.id === savedContact.id ? savedContact : entry)
                         : [...current.contacts, savedContact]
                 ).sort((a, b) => a.name.localeCompare(b.name)),
+            };
+        });
+    }
+
+    function onCommunicationSaved(savedCommunication, editing) {
+        const user = editing ? null : getUser()
+        let entryToAppend = savedCommunication
+
+        if (user && user.id === savedCommunication.logged_by) {
+            entryToAppend = { ...savedCommunication, logged_by_name: user.name }
+        }
+
+        setData(current => {
+            if (savedCommunication.manufacturer_id !== current?.manufacturer?.id) {
+                return current;
+            }
+            return {
+                ...current,
+                communications: (editing
+                        ? current.communications.map((entry) => entry.id === savedCommunication.id
+                             ? { ...entry, ...savedCommunication }
+                             : entry)
+                        : [...current.communications, entryToAppend]
+                ).sort((a, b) => b.logged_at.localeCompare(a.logged_at)),
             };
         });
     }
@@ -236,91 +192,13 @@ export default function ManufacturerDetail() {
                     writable={writable}
                     pageBusy={busy}
                 />
-
-                <section className="tile">
-                    <h2>Communication log</h2>
-
-                    {data.communications.length === 0 && (
-                        <p className="empty">Nothing logged yet.</p>
-                    )}
-
-                    <table>
-                        <tbody>
-                            {data.communications.map(function (c) {
-                                return (
-                                    <tr key={c.id}>
-                                        <td style={{ width: 90 }}>
-                                            <span className="pill info">{c.channel}</span>
-                                            <br />
-                                            <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                                                {new Date(c.logged_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            {c.summary}
-                                            {c.logged_by_name && (
-                                                <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>
-                                                    — {c.logged_by_name}
-                                                </span>
-                                            )}
-                                        </td>
-                                        {writable && (
-                                            <td>
-                                                <button
-                                                    className="link"
-                                                    onClick={() => editComm(c)}
-                                                    disabled={busy}
-                                                    aria-label={`Edit communication: ${c.summary}`}
-                                                >
-                                                    Edit
-                                                </button>
-                                            </td>
-                                        )}
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-
-                    {communicationError && <div className="banner error" role="alert">{communicationError}</div>}
-                    {communicationMessage && <p role="status">{communicationMessage}</p>}
-
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>{(comm.id !== null) ? 'Edit communication' : 'Log a communication'}</h3>
-
-                    <div className="row">
-                        <select
-                            value={comm.fields.channel}
-                            onChange={(e) => updateComm('channel', e.target.value)}
-                            style={{ maxWidth: 130 }}
-                            disabled={busy || !writable}
-                        >
-                            {CHANNELS.map(function (c) {
-                                return <option key={c}>{c}</option>;
-                            })}
-                        </select>
-                        <textarea
-                            ref={communicationSummaryInput}
-                            rows={2}
-                            placeholder="What was discussed or agreed"
-                            value={comm.fields.summary}
-                            onChange={(e) => updateComm('summary', e.target.value)}
-                            disabled={busy || !writable}
-                        />
-                    </div>
-
-                    {writable && (
-                    <p>
-                        <button className="primary" onClick={submitComm} disabled={busy}>
-                            {(comm.id !== null) ? 'Update log entry' : 'Save log entry'}
-                        </button>
-                        {comm.id !== null && (
-                            <button onClick={discardCommunicationEdits} disabled={busy} style={{ marginLeft: 8 }}>
-                                Discard edits
-                            </button>
-                        )}
-                    </p>
-                    )}
-                </section>
+                <CommunicationsSection
+                    manufacturerId={manufacturer.id}
+                    communicationLog={data.communications}
+                    onCommunicationSaved={onCommunicationSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
 
                 <section className="tile">
                     <h2>Products made here</h2>

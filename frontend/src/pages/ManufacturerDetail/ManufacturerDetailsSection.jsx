@@ -27,12 +27,11 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     }
 
     function discardDraft() {
-        if (pageBusy) return;
+        if (pageBusy || busy) return;
         setError('');
         setMessage('');
         setDetailsDraft(null);
         setEditing(false);
-        setBusy(false);
         setMessage('Draft discarded.');
     }
 
