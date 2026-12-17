@@ -111,8 +111,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
         <>
             <div className="row">
                 <div className="field" style={{flex: 1}}>
-                    <label>Lead time (days)</label>
+                    <label htmlFor="lead-time-days">Lead time (days)</label>
                     <input
+                        id="lead-time-days"
                         type="number"
                         min="0"
                         value={metrics.lead_time_days}
@@ -122,8 +123,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                     />
                 </div>
                 <div className="field" style={{flex: 1}}>
-                    <label>Min order qty</label>
+                    <label htmlFor="min-order-quantity">Min order qty</label>
                     <input
+                        id="min-order-quantity"
                         type="number"
                         min="0"
                         value={metrics.min_order_quantity}
@@ -136,8 +138,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
 
             <div className="row">
                 <div className="field" style={{flex: 1}}>
-                    <label>Payment terms</label>
+                    <label htmlFor="payment-terms">Payment terms</label>
                     <input
+                        id="payment-terms"
                         placeholder="e.g. Net 30"
                         value={metrics.payment_terms}
                         onChange={(e) => updateMetrics('payment_terms', e.target.value)}
@@ -146,8 +149,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                     />
                 </div>
                 <div className="field" style={{flex: 1}}>
-                    <label>Quality (1-5)</label>
+                    <label htmlFor="quality-rating">Quality (1-5)</label>
                     <input
+                        id="quality-rating"
                         type="number"
                         min="1"
                         max="5"

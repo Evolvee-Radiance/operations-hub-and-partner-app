@@ -137,6 +137,7 @@ export default function ReorderHistorySection({ manufacturerId, data, onReorderS
                             value={reorder.product_id}
                             onChange={(e) => updateReorder('product_id', e.target.value)}
                             disabled={pageBusy || busy || !writable}
+                            aria-label={`Product to reorder`}
                         >
                             {hasAssignedProduct ? (
                                 <>
@@ -160,6 +161,7 @@ export default function ReorderHistorySection({ manufacturerId, data, onReorderS
                             onKeyDown={onEnter(submitReorder)}
                             style={{ maxWidth: 120 }}
                             disabled={pageBusy || busy || !writable || !hasAssignedProduct}
+                            aria-label={`Reorder quantity`}
                         />
                     </div>
                 </>

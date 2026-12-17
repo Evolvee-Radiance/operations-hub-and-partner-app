@@ -90,8 +90,9 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     const form = (
         <>
             <div className="field" style={{flex: 1}}>
-                <label>Name</label>
+                <label htmlFor="manufacturer-name">Name</label>
                 <input
+                    id="manufacturer-name"
                     value={details.name}
                     onChange={(e) => updateDetails('name', e.target.value)}
                     onKeyDown={onEnter(saveDetails)}
@@ -99,8 +100,9 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
                 />
             </div>
             <div className="field" style={{flex: 1}}>
-                <label>Country</label>
+                <label htmlFor="manufacturer-country">Country</label>
                 <input
+                    id="manufacturer-country"
                     value={details.country}
                     onChange={(e) => updateDetails('country', e.target.value)}
                     onKeyDown={onEnter(saveDetails)}

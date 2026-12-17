@@ -147,6 +147,7 @@ export default function CommunicationsSection({ manufacturerId, communicationLog
                             onChange={(e) => updateComm('channel', e.target.value)}
                             style={{ maxWidth: 130 }}
                             disabled={pageBusy || busy}
+                            aria-label={`Communication channel`}
                         >
                             {CHANNELS.map(function (c) {
                                 return <option key={c}>{c}</option>;
