@@ -1,23 +1,20 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { api, canWrite, getUser } from '../../api.js';
 import { statusPillClass, formatStatus } from '../../status.js';
 import { formatCalendarDate } from '../../dateFormatting.js';
-import { onEnter } from '../../ui.jsx';
 import ManufacturerDetailsSection from "./ManufacturerDetailsSection.jsx";
 import SupplierMetricsSection from './SupplierMetricsSection.jsx';
 import ContactsSection from "./ContactsSection.jsx";
 import CommunicationsSection from "./CommunicationsSection.jsx";
+import ReorderHistorySection from "./ReorderHistorySection.jsx";
 
 export default function ManufacturerDetail() {
     const { id } = useParams();
     const activeManufacturerId = useRef(id);
     const latestLoad = useRef(0);
-    const [params] = useSearchParams();
-    const prefilled = useRef(false);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [reorder, setReorder] = useState({ product_id: '', quantity_ordered: '', notes: '' });
     const [busy, setBusy] = useState(false);
     const writable = canWrite('manufacturers');
 
@@ -43,65 +40,6 @@ export default function ManufacturerDetail() {
         activeManufacturerId.current = id;
         load();
     }, [id, load]);
-
-    // Prefill the reorder form when arriving via a "Reorder" link with a product in the query string.
-    // Only runs once per page load (guarded by the prefilled ref).
-    useEffect(function () {
-        if (prefilled.current || !data) return;
-
-        const pid = params.get('reorder_product');
-        if (!pid || !data.products.some((p) => String(p.id) === pid)) return;
-
-        prefilled.current = true;
-        const lastOrder = data.reorder_history.find((r) => String(r.product_id) === pid);
-        const qty = lastOrder
-            ? String(lastOrder.quantity_ordered)
-            : data.manufacturer.min_order_quantity
-                ? String(data.manufacturer.min_order_quantity)
-                : '';
-
-        setReorder({ product_id: pid, quantity_ordered: qty, notes: '' });
-        document.querySelector('[data-reorder-form]')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, [data, params]);
-
-    // POST a sub-resource, then clear its form and reload.
-    async function post(path, body, reset) {
-        if (busy || !writable) return;
-        setError('');
-        setBusy(true);
-        try {
-            await api(path, { method: 'POST', body: JSON.stringify(body) });
-            reset();
-            await load();
-        } catch (e) {
-            setError(e.message);
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    function updateReorder(field, value) {
-        setReorder(function (prev) {
-            return { ...prev, [field]: value };
-        });
-    }
-
-    function submitReorder() {
-        // Select and input values are strings; the API wants numbers.
-        const body = {
-            ...reorder,
-            product_id: Number(reorder.product_id),
-            quantity_ordered: Number(reorder.quantity_ordered),
-        };
-        post(
-            `/manufacturers/${id}/reorders`,
-            body,
-            function () {
-                setReorder({ product_id: '', quantity_ordered: '', notes: '' });
-            }
-        );
-    }
 
     function onManufacturerSaved(updatedManufacturer) {
         setData(current => {
@@ -146,6 +84,24 @@ export default function ManufacturerDetail() {
                              : entry)
                         : [...current.communications, entryToAppend]
                 ).sort((a, b) => b.logged_at.localeCompare(a.logged_at)),
+            };
+        });
+    }
+
+    function onReorderSaved(savedReorder) {
+        setData(current => {
+            if (savedReorder.manufacturer_id !== current?.manufacturer?.id) {
+                return current;
+            }
+
+            const product = current.products.find(p => p.id === savedReorder.product_id)
+            return {
+                ...current,
+                reorder_history: ([...current.reorder_history, {
+                    ...savedReorder,
+                        sku: product?.sku,
+                        product_name: product?.name }]
+                ).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id),
             };
         });
     }
@@ -232,62 +188,13 @@ export default function ManufacturerDetail() {
                     )}
                 </section>
 
-                <section className="tile" data-reorder-form>
-                    <h2>Reorder history</h2>
-
-                    {data.reorder_history.length === 0 && (
-                        <p className="empty">No reorders logged yet.</p>
-                    )}
-
-                    <table>
-                        <tbody>
-                            {data.reorder_history.map(function (r) {
-                                return (
-                                    <tr key={r.id}>
-                                        <td>{formatCalendarDate(r.ordered_at)}</td>
-                                        <td>{r.sku} — {r.product_name}</td>
-                                        <td className="num">{r.quantity_ordered} units</td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-
-                    <h3 style={{ fontSize: 13, marginTop: 16 }}>Log a reorder</h3>
-
-                    <div className="row">
-                        <select
-                            value={reorder.product_id}
-                            onChange={(e) => updateReorder('product_id', e.target.value)}
-                        >
-                            <option value="">Choose product…</option>
-                            {data.products.map(function (p) {
-                                return (
-                                    <option key={p.id} value={p.id}>
-                                        {p.sku} — {p.name}
-                                    </option>
-                                );
-                            })}
-                        </select>
-                        <input
-                            type="number"
-                            min="1"
-                            placeholder="Quantity"
-                            value={reorder.quantity_ordered}
-                            onChange={(e) => updateReorder('quantity_ordered', e.target.value)}
-                            onKeyDown={onEnter(submitReorder)}
-                            style={{ maxWidth: 120 }}
-                        />
-                    </div>
-
-                    {writable && (
-                    <p>
-                        <button className="primary" onClick={submitReorder} disabled={busy}>
-                            Log reorder
-                        </button>
-                    </p>
-                    )}
-                </section>
+                <ReorderHistorySection
+                    manufacturerId={manufacturer.id}
+                    data={data}
+                    onReorderSaved={onReorderSaved}
+                    writable={writable}
+                    pageBusy={busy}
+                />
 
                 <section className="tile wide">
                     <h2>Production runs</h2>

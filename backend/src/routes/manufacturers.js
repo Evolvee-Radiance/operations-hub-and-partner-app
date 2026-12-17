@@ -81,7 +81,7 @@ router.get('/:id', asyncRoute(async (req, res) => {
         'FROM reorder_history rh ' +
         'JOIN products p ON p.id = rh.product_id ' +
         'WHERE rh.manufacturer_id = $1 ' +
-        'ORDER BY rh.ordered_at DESC';
+        'ORDER BY rh.created_at DESC, rh.id DESC';
 
     const [contacts, products, comms, runs, history] = await Promise.all([
         query(contactsSql, [id]),
