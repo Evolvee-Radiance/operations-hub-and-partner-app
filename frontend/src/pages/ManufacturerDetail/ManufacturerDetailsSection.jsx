@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { onEnter, useFlash } from "../../ui.jsx";
 import { api } from "../../api.js";
 import EditableSection from "./EditableSection.jsx";
+import FormActions from "./FormActions.jsx";
 
 
 export default function ManufacturerDetailsSection({ manufacturer, onManufacturerSaved, writable, pageBusy }) {
@@ -27,11 +28,11 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     }
 
     function discardDraft() {
+        if (pageBusy || busy) return;
         setError('');
         setMessage('');
         setDetailsDraft(null);
         setEditing(false);
-        setBusy(false);
         setMessage('Draft discarded.');
     }
 
@@ -89,8 +90,9 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     const form = (
         <>
             <div className="field" style={{flex: 1}}>
-                <label>Name</label>
+                <label htmlFor="manufacturer-name">Name</label>
                 <input
+                    id="manufacturer-name"
                     value={details.name}
                     onChange={(e) => updateDetails('name', e.target.value)}
                     onKeyDown={onEnter(saveDetails)}
@@ -98,8 +100,9 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
                 />
             </div>
             <div className="field" style={{flex: 1}}>
-                <label>Country</label>
+                <label htmlFor="manufacturer-country">Country</label>
                 <input
+                    id="manufacturer-country"
                     value={details.country}
                     onChange={(e) => updateDetails('country', e.target.value)}
                     onKeyDown={onEnter(saveDetails)}
@@ -120,26 +123,13 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     );
 
     const editActions = (
-        <>
-            {writable && (
-                <div className="editable-section-actions">
-                    <button
-                        className="primary"
-                        onClick={saveDetails}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Save details
-                    </button>
-                    <button
-                        className="primary"
-                        onClick={discardDraft}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Discard draft
-                    </button>
-                </div>
-            )}
-        </>
+        <FormActions
+            onSave={saveDetails}
+            onDiscard={discardDraft}
+            saveLabel='Save details'
+            saving={busy}
+            disabled={pageBusy || !writable}
+        />
     );
 
     return (
@@ -152,7 +142,7 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
             onEdit={() => {setEditing(true); setMessage(''); setError('')}}
             editActions={editActions}
             summary={summary}
-            form={form}
+            optionalForm={form}
             feedback={feedback}
         />
     );

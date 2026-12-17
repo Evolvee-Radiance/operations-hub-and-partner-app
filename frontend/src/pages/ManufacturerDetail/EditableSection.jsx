@@ -1,7 +1,7 @@
 export default function EditableSection({ classNameAs: ClassName = 'tile',
                                             headingAs: Heading = 'h2', title,
                                             canEdit, editing, onEdit, editActions,
-                                            summary, form, feedback }) {
+                                            summary, optionalForm: form = summary, feedback }) {
     return (
         <section className={ClassName}>
             <header className="editable-section-heading">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { onEnter, useFlash } from "../../ui.jsx";
 import { api } from "../../api.js";
 import EditableSection from "./EditableSection.jsx";
+import FormActions from "./FormActions.jsx";
 
 export default function SupplierMetricsSection({ manufacturer, onManufacturerSaved, writable, pageBusy }) {
     const [error, setError] = useFlash();
@@ -27,11 +28,11 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
     }
 
     function discardDraft() {
+        if (pageBusy || busy) return;
         setError('');
         setMessage('');
         setMetricsDraft(null);
         setEditing(false);
-        setBusy(false);
         setMessage('Draft discarded.');
     }
 
@@ -110,8 +111,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
         <>
             <div className="row">
                 <div className="field" style={{flex: 1}}>
-                    <label>Lead time (days)</label>
+                    <label htmlFor="lead-time-days">Lead time (days)</label>
                     <input
+                        id="lead-time-days"
                         type="number"
                         min="0"
                         value={metrics.lead_time_days}
@@ -121,8 +123,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                     />
                 </div>
                 <div className="field" style={{flex: 1}}>
-                    <label>Min order qty</label>
+                    <label htmlFor="min-order-quantity">Min order qty</label>
                     <input
+                        id="min-order-quantity"
                         type="number"
                         min="0"
                         value={metrics.min_order_quantity}
@@ -135,8 +138,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
 
             <div className="row">
                 <div className="field" style={{flex: 1}}>
-                    <label>Payment terms</label>
+                    <label htmlFor="payment-terms">Payment terms</label>
                     <input
+                        id="payment-terms"
                         placeholder="e.g. Net 30"
                         value={metrics.payment_terms}
                         onChange={(e) => updateMetrics('payment_terms', e.target.value)}
@@ -145,8 +149,9 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                     />
                 </div>
                 <div className="field" style={{flex: 1}}>
-                    <label>Quality (1-5)</label>
+                    <label htmlFor="quality-rating">Quality (1-5)</label>
                     <input
+                        id="quality-rating"
                         type="number"
                         min="1"
                         max="5"
@@ -169,26 +174,13 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
     );
 
     const editActions = (
-        <>
-            {writable && (
-                <div className="editable-section-actions">
-                    <button
-                        className="primary"
-                        onClick={saveMetrics}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Save metrics
-                    </button>
-                    <button
-                        className="primary"
-                        onClick={discardDraft}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Discard draft
-                    </button>
-                </div>
-            )}
-        </>
+        <FormActions
+            onSave={saveMetrics}
+            onDiscard={discardDraft}
+            saveLabel='Save metrics'
+            saving={busy}
+            disabled={pageBusy || !writable}
+        />
     );
 
     return (
@@ -200,7 +192,7 @@ export default function SupplierMetricsSection({ manufacturer, onManufacturerSav
                 onEdit={() => {setEditing(true); setMessage(''); setError('')}}
                 editActions={editActions}
                 summary={summary}
-                form={form}
+                optionalForm={form}
                 feedback={feedback}
             />
         </>
