@@ -3,6 +3,7 @@ import { onEnter, useFlash } from "../../ui.jsx";
 import {api, canWrite} from "../../api.js";
 import EditableSection from "./EditableSection.jsx";
 import {Link} from "react-router-dom";
+import FormActions from "./FormActions.jsx";
 
 const CHANNELS = ['email', 'phone', 'meeting', 'other'];
 const EMPTY_COMM = { id: null, fields: { channel: 'email', summary: '' } };
@@ -137,7 +138,7 @@ export default function CommunicationsSection({ manufacturerId, communicationLog
             {writable && editing && (
                 <>
                     <h3 style={{ fontSize: 13, marginTop: 16 }}>
-                        {(communication.id !== null) ? 'Edit communication' : 'Log a communication'}
+                        {(communication.id !== null) ? 'Edit communication' : 'Log communication'}
                     </h3>
 
                     <div className="row">
@@ -166,18 +167,13 @@ export default function CommunicationsSection({ manufacturerId, communicationLog
     );
 
     const editActions = (
-        <>
-            {writable && editing && (
-                <p>
-                    <button className="primary" onClick={submitComm} disabled={pageBusy || busy}>
-                        {busy ? 'Saving…' : (communication.id !== null) ? 'Update log entry' : 'Save log entry'}
-                    </button>
-                    <button onClick={discardDraft} disabled={pageBusy || busy} style={{ marginLeft: 8 }}>
-                        Discard edits
-                    </button>
-                </p>
-            )}
-        </>
+        <FormActions
+            onSave={submitComm}
+            onDiscard={discardDraft}
+            saveLabel={communication.id === null ? 'Log entry' : 'Update entry'}
+            saving={busy}
+            disabled={pageBusy || !writable}
+        />
     );
 
     return (

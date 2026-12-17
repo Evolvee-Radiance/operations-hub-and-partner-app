@@ -2,6 +2,7 @@ import React, {useRef, useState} from 'react';
 import { onEnter, useFlash } from "../../ui.jsx";
 import { api } from "../../api.js";
 import EditableSection from "./EditableSection.jsx";
+import FormActions from "./FormActions.jsx";
 
 const EMPTY_CONTACT = { name: '', role: '', email: '', phone: '' };
 
@@ -177,18 +178,13 @@ export default function ContactsSection({ manufacturerId, contacts, onContactSav
     );
 
     const editActions = (
-        <>
-            {writable && editing && (
-                <p>
-                    <button className="primary" onClick={submitContact} disabled={pageBusy || busy}>
-                        {busy ? 'Saving…' : contactId !== null ? 'Update contact' : 'Add contact'}
-                    </button>
-                    <button onClick={discardDraft} disabled={pageBusy || busy} style={{ marginLeft: 8 }}>
-                        Discard edits
-                    </button>
-                </p>
-            )}
-        </>
+        <FormActions
+            onSave={submitContact}
+            onDiscard={discardDraft}
+            saveLabel={contactId === null ? 'Add contact' : 'Update contact'}
+            saving={busy}
+            disabled={pageBusy || !writable}
+        />
     );
 
     return (

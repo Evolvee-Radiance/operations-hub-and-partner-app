@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { onEnter, useFlash } from "../../ui.jsx";
 import { api } from "../../api.js";
 import EditableSection from "./EditableSection.jsx";
+import FormActions from "./FormActions.jsx";
 
 
 export default function ManufacturerDetailsSection({ manufacturer, onManufacturerSaved, writable, pageBusy }) {
@@ -120,26 +121,13 @@ export default function ManufacturerDetailsSection({ manufacturer, onManufacture
     );
 
     const editActions = (
-        <>
-            {writable && (
-                <div className="editable-section-actions">
-                    <button
-                        className="primary"
-                        onClick={saveDetails}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Save details
-                    </button>
-                    <button
-                        className="primary"
-                        onClick={discardDraft}
-                        disabled={pageBusy || busy || !writable}
-                    >
-                        Discard draft
-                    </button>
-                </div>
-            )}
-        </>
+        <FormActions
+            onSave={saveDetails}
+            onDiscard={discardDraft}
+            saveLabel='Save details'
+            saving={busy}
+            disabled={pageBusy || !writable}
+        />
     );
 
     return (
